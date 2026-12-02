@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f4f4f6">
 <title>교대근무 달력</title>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=568"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -3973,6 +3972,7 @@ async function saveDaySheet(){
   const targetDate=editDate;
   const k=dkey(targetDate),sh=document.querySelector('input[name="sh"]:checked')?.value, memo=document.getElementById('day-memo').value.trim();
   const prevSh=getShift(targetDate);
+  const prevShiftSnap=_captureShiftSnapshot(k);
   const bSh=getBaseShift(targetDate);
   if(sh===bSh&&!memo){delete S.ov[k];}
   else{
@@ -3997,7 +3997,7 @@ async function saveDaySheet(){
   const changedToVac=(sh==='vc'&&prevSh!=='vc');
   const defLeaveType=isDayWorkFri(targetDate)?'오전반차':'연차';
   _daySheetOrigOv=undefined;editDate=null;_salStatsMemoKey='';cs('day-sov');refreshCal();if(document.getElementById('page-dg')?.classList.contains('on'))renderDgCal();updateVacSum();
-  if(changedToVac){showVacApplyToast(k,defLeaveType);}else{showToast('저장되었습니다');}
+  if(changedToVac){showVacApplyToast(k,defLeaveType,prevShiftSnap);}else{showToast('저장되었습니다');}
   await saveProfile();
 }
 
@@ -6031,6 +6031,7 @@ async function saveDgMyShift(){
   const targetDate=dgEditDate;
   const k=dkey(targetDate),sh=document.querySelector('input[name="dg-sh"]:checked')?.value;
   const prevSh=getShift(targetDate);
+  const prevShiftSnap=_captureShiftSnapshot(k);
   const bSh=getBaseShift(targetDate);
   if(sh===bSh){
     if(S.ov[k]){
@@ -6050,7 +6051,7 @@ async function saveDgMyShift(){
   const changedToVac=(sh==='vc'&&prevSh!=='vc');
   const defLeaveType=isDayWorkFri(targetDate)?'오전반차':'연차';
   _salStatsMemoKey='';cs('dg-sov');renderDgCal();refreshCal();updateVacSum();
-  if(changedToVac){showVacApplyToast(k,defLeaveType);}else{showToast('저장되었습니다');}
+  if(changedToVac){showVacApplyToast(k,defLeaveType,prevShiftSnap);}else{showToast('저장되었습니다');}
   await saveProfile();
 }
 
@@ -8282,7 +8283,84 @@ async function cleanOrphanedDbData(){
 let toastT;
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('sh');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('sh'),2300);}
 let _vacApplyTimer=null;
-let _vacApplyPending={dateKey:'',leaveType:'연차'};
+let _vacApplyPending={dateKey:'',leaveType:'연차',prevShiftSnap:null};
+let _vacRollbackPending=null;
+
+function _vacRollbackKey(){return 'vac_rollback_'+(S.myId||'local');}
+function _captureShiftSnapshot(dateKey){
+  const cur=S.ov?.[dateKey];
+  if(!cur||!Object.prototype.hasOwnProperty.call(cur,'shift')||!cur.shift){
+    return {hasShift:false,shift:'',manualShift:false,fromRecruit:null,fromMyRecruit:false};
+  }
+  return {
+    hasShift:true,
+    shift:cur.shift,
+    manualShift:!!cur.manualShift,
+    fromRecruit:cur.fromRecruit||null,
+    fromMyRecruit:!!cur.fromMyRecruit
+  };
+}
+function _saveVacRollbackPending(dateKey,prevShiftSnap){
+  if(!dateKey||!prevShiftSnap)return;
+  _vacRollbackPending={dateKey,prevShiftSnap,createdAt:Date.now()};
+  ls.s(_vacRollbackKey(),_vacRollbackPending);
+}
+function _loadVacRollbackPending(){
+  if(_vacRollbackPending)return _vacRollbackPending;
+  const saved=ls.g(_vacRollbackKey());
+  if(saved&&saved.dateKey&&saved.prevShiftSnap){
+    _vacRollbackPending=saved;
+    return saved;
+  }
+  return null;
+}
+function _clearVacRollbackPending(){
+  _vacRollbackPending=null;
+  ls.d(_vacRollbackKey());
+}
+async function _restoreShiftSnapshot(dateKey,snap){
+  if(!dateKey||!snap)return false;
+  if(S.ov?.[dateKey]?.shift!=='vc')return false;
+  if(snap.hasShift&&snap.shift){
+    if(!S.ov[dateKey])S.ov[dateKey]={};
+    S.ov[dateKey].shift=snap.shift;
+    if(snap.manualShift)S.ov[dateKey].manualShift=true;
+    else delete S.ov[dateKey].manualShift;
+    if(snap.fromRecruit)S.ov[dateKey].fromRecruit=snap.fromRecruit;
+    else delete S.ov[dateKey].fromRecruit;
+    if(snap.fromMyRecruit)S.ov[dateKey].fromMyRecruit=true;
+    else delete S.ov[dateKey].fromMyRecruit;
+  }else if(S.ov[dateKey]){
+    delete S.ov[dateKey].shift;
+    delete S.ov[dateKey].manualShift;
+    delete S.ov[dateKey].fromRecruit;
+    delete S.ov[dateKey].fromMyRecruit;
+    if(!S.ov[dateKey].memo)delete S.ov[dateKey];
+  }
+  _salStatsMemoKey='';
+  renderCal();
+  if(document.getElementById('page-dg')?.classList.contains('on'))renderDgCal();
+  updateVacSum();
+  syncToWidget(true);
+  await saveProfile();
+  return true;
+}
+window.onLeaveApplyResult=async function(dateKey,submitted){
+  const pending=_loadVacRollbackPending();
+  if(!pending||!dateKey||pending.dateKey!==dateKey){
+    if(pending&&Date.now()-(pending.createdAt||0)>30*60*1000)_clearVacRollbackPending();
+    return;
+  }
+  _clearVacRollbackPending();
+  if(submitted){
+    showToast('휴가 결재 상신이 완료되었습니다');
+    return;
+  }
+  const reverted=await _restoreShiftSnapshot(dateKey,pending.prevShiftSnap);
+  if(reverted){
+    showToast('결재를 올리지 않아 바꾸기 전 근무로 유지되었습니다');
+  }
+};
 
 function getLeaveBridge(){
   if(window.AndroidBridge&&typeof window.AndroidBridge.openLeaveApply==='function')return window.AndroidBridge;
@@ -8408,11 +8486,11 @@ function pickVacApplyType(type){
   if(document.activeElement!==reasonEl)_resetVacApplyTimer();
 }
 
-function showVacApplyToast(dateKey,defaultType){
+function showVacApplyToast(dateKey,defaultType,prevShiftSnap){
   const el=document.getElementById('vac-apply-toast');
   const reasonEl=document.getElementById('vac-apply-reason');
   if(!el)return;
-  _vacApplyPending={dateKey,leaveType:defaultType||'연차'};
+  _vacApplyPending={dateKey,leaveType:defaultType||'연차',prevShiftSnap:prevShiftSnap||null};
   if(reasonEl)reasonEl.value='개인사유';
   pickVacApplyType(_vacApplyPending.leaveType);
   const plainT=document.getElementById('toast');
@@ -8427,9 +8505,10 @@ function hideVacApplyToast(){
   document.getElementById('vac-apply-toast')?.classList.remove('sh');
 }
 
-function submitVacApplyFromToast(){
+async function submitVacApplyFromToast(){
   const dateKey=_vacApplyPending.dateKey;
   const leaveType=_vacApplyPending.leaveType||'연차';
+  const prevShiftSnap=_vacApplyPending.prevShiftSnap;
   const reason=(document.getElementById('vac-apply-reason')?.value||'').trim()||'개인사유';
   hideVacApplyToast();
   if(!dateKey)return;
@@ -8437,14 +8516,18 @@ function submitVacApplyFromToast(){
   if(br){
     const hasAcct=(typeof br.hasLeaveAccount==='function')?!!br.hasLeaveAccount():true;
     if(!hasAcct){
+      if(prevShiftSnap)await _restoreShiftSnapshot(dateKey,prevShiftSnap);
       showToast('설정에서 아이디·비밀번호를 먼저 저장해주세요');
       goTab('settings');
       setTimeout(()=>document.getElementById('vac-acct-card')?.scrollIntoView({behavior:'smooth',block:'center'}),160);
       return;
     }
+    if(prevShiftSnap)_saveVacRollbackPending(dateKey,prevShiftSnap);
     try{
       br.openLeaveApply(dateKey,leaveType,reason);
     }catch(e){
+      _clearVacRollbackPending();
+      if(prevShiftSnap)await _restoreShiftSnapshot(dateKey,prevShiftSnap);
       showToast('연차 신청 화면을 여는 중 오류가 발생했습니다');
     }
   }else{
