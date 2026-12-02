@@ -8345,22 +8345,70 @@ async function _restoreShiftSnapshot(dateKey,snap){
   await saveProfile();
   return true;
 }
-window.onLeaveApplyResult=async function(dateKey,submitted){
+let _deferredLeaveResult=null;
+let _handlingLeaveResult=false;
+
+async function _applyLeaveResultNow(dateKey,submitted){
+  if(!dateKey||_handlingLeaveResult)return;
+  if(!S.myId){
+    _deferredLeaveResult={dateKey,submitted:!!submitted};
+    return;
+  }
   const pending=_loadVacRollbackPending();
-  if(!pending||!dateKey||pending.dateKey!==dateKey){
+  _handlingLeaveResult=true;
+  try{
+    if(pending&&pending.dateKey===dateKey){
+      _clearVacRollbackPending();
+      if(submitted){
+        showToast('휴가 결재 상신이 완료되었습니다');
+        return;
+      }
+      const reverted=await _restoreShiftSnapshot(dateKey,pending.prevShiftSnap);
+      if(reverted){
+        showToast('결재를 올리지 않아 바꾸기 전 근무로 유지되었습니다');
+      }
+      return;
+    }
     if(pending&&Date.now()-(pending.createdAt||0)>30*60*1000)_clearVacRollbackPending();
-    return;
+    if(!submitted&&S.ov?.[dateKey]?.shift==='vc'){
+      const reverted=await _restoreShiftSnapshot(dateKey,{hasShift:false,shift:'',manualShift:false,fromRecruit:null,fromMyRecruit:false});
+      if(reverted){
+        showToast('결재를 올리지 않아 바꾸기 전 근무로 유지되었습니다');
+      }
+    }
+  }finally{
+    _handlingLeaveResult=false;
   }
-  _clearVacRollbackPending();
-  if(submitted){
-    showToast('휴가 결재 상신이 완료되었습니다');
-    return;
-  }
-  const reverted=await _restoreShiftSnapshot(dateKey,pending.prevShiftSnap);
-  if(reverted){
-    showToast('결재를 올리지 않아 바꾸기 전 근무로 유지되었습니다');
-  }
+}
+
+window.onLeaveApplyResult=function(dateKey,submitted){
+  _applyLeaveResultNow(dateKey,!!submitted);
 };
+
+function checkPendingNativeLeaveResult(){
+  if(_deferredLeaveResult&&S.myId){
+    const d=_deferredLeaveResult;
+    _deferredLeaveResult=null;
+    _applyLeaveResultNow(d.dateKey,d.submitted);
+    return;
+  }
+  const br=getLeaveBridge();
+  if(!br||typeof br.consumeLeaveApplyResult!=='function')return;
+  try{
+    const raw=br.consumeLeaveApplyResult();
+    if(!raw)return;
+    const parsed=JSON.parse(raw);
+    if(parsed&&parsed.date){
+      _applyLeaveResultNow(parsed.date,!!parsed.submitted);
+    }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')setTimeout(checkPendingNativeLeaveResult,80);
+});
+window.addEventListener('focus',()=>{
+  setTimeout(checkPendingNativeLeaveResult,80);
+});
 
 function getLeaveBridge(){
   if(window.AndroidBridge&&typeof window.AndroidBridge.openLeaveApply==='function')return window.AndroidBridge;
@@ -8742,6 +8790,7 @@ async function onFbReady(){
       document.getElementById('splash').classList.add('h');
       document.getElementById('login-screen').classList.add('h');
       await boot();
+      checkPendingNativeLeaveResult();
       return;
     }catch(e){
       console.error(e);
