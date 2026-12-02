@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f4f4f6">
 <title>교대근무 달력</title>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=568"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -3088,6 +3089,9 @@ const cs=(id,fromHistory)=>{
   if(id==='day-sov'&&typeof _restoreDaySheetSnapshotIfNeeded==='function'){
     _restoreDaySheetSnapshotIfNeeded();
   }
+  if(id==='sal-sov'&&typeof _flushPendingSalPersist==='function'){
+    _flushPendingSalPersist();
+  }
   if(id==='team-mgr-sov'&&teamsUnsub){teamsUnsub();teamsUnsub=null;}
   if(id==='confirm-sov'&&_confirmResolve){const r=_confirmResolve;_confirmResolve=null;r(false);}
   const wasOpen=el.classList.contains('op');
@@ -5377,6 +5381,7 @@ function openSalaryCalc(){
 }
 
 function changeSalMonth(d){
+  _flushPendingSalPersist();
   salMo+=d;
   if(salMo>11){salMo=0;salYr++;}
   if(salMo<0){salMo=11;salYr--;}
@@ -5385,6 +5390,7 @@ function changeSalMonth(d){
 }
 
 function selectSalMonth(moIdx){
+  _flushPendingSalPersist();
   salMo=moIdx;
   _salManualCountsDirty=false;
   loadSalMonthData();
@@ -5530,6 +5536,7 @@ function readSalFormMoData(){
 }
 
 function saveCurrentMonthSalary(){
+  _cancelPendingSalPersist();
   const cfg=readSalFormCfg();
   saveSalCfg(cfg);
   const moData=readSalFormMoData();
@@ -5562,6 +5569,7 @@ function saveCurrentMonthSalary(){
 }
 
 function syncAllMonthsSalaryToCache(){
+  _cancelPendingSalPersist();
   const cfg=readSalFormCfg();
   saveSalCfg(cfg);
   const curMoData=readSalFormMoData();
@@ -5681,6 +5689,19 @@ function renderSalHistoryList(cfg,curMoData){
 }
 
 let _salPersistTimer=null;
+let _salPersistTask=null;
+function _cancelPendingSalPersist(){
+  clearTimeout(_salPersistTimer);
+  _salPersistTimer=null;
+  _salPersistTask=null;
+}
+function _flushPendingSalPersist(){
+  if(_salPersistTask){
+    const fn=_salPersistTask;
+    _cancelPendingSalPersist();
+    fn();
+  }
+}
 function _persistSalState(cfg,moData,res,yr,mo,manualDirty){
   saveSalCfg(cfg);
   if(res.basePay>0||moData.giftPay>0||moData.extraPay>0||moData.dedMeal!==''||moData.customTax!==''||manualDirty){
@@ -5721,12 +5742,17 @@ function calcSalary(shouldSaveCfg,flushNow){
    if(hint)hint.textContent=res.basePay>0?`현재 소득세 ${res.taxSrc==='auto'?'자동':'직접입력'} ${fmtWon(res.incomeTax)} · 간이세액표 값 ${fmtWon(res.autoTax)} (부양가족 ${res.famN}명${res.kidsN?`, 자녀 ${res.kidsN}명`:''})`:'';}
 
   if(shouldSaveCfg){
-    clearTimeout(_salPersistTimer);
+    _cancelPendingSalPersist();
     if(flushNow){
       _persistSalState(cfg,moData,res,salYr,salMo,_salManualCountsDirty);
     }else{
       const snapYr=salYr,snapMo=salMo,snapDirty=_salManualCountsDirty;
-      _salPersistTimer=setTimeout(()=>_persistSalState(cfg,moData,res,snapYr,snapMo,snapDirty),220);
+      _salPersistTask=()=>_persistSalState(cfg,moData,res,snapYr,snapMo,snapDirty);
+      _salPersistTimer=setTimeout(()=>{
+        const fn=_salPersistTask;
+        _cancelPendingSalPersist();
+        if(fn)fn();
+      },220);
     }
   }
 
@@ -8325,7 +8351,11 @@ function saveVacAccountSettings(){
     return;
   }
   try{
-    br.saveLeaveAccount(id,pw);
+    const ok=br.saveLeaveAccount(id,pw);
+    if(ok===false){
+      showToast('계정 저장에 실패했습니다. 다시 시도해주세요');
+      return;
+    }
     if(pwInp){pwInp.value='';pwInp.type='password';}
     const vBtn=document.getElementById('vac-pw-vis-btn');
     if(vBtn)vBtn.textContent='보기';
@@ -8910,7 +8940,7 @@ else{window.addEventListener('fbReady',onFbReady,{once:true});setTimeout(()=>{if
     const _origBack=window.handleBackPress;
     window._busBackWrapped=true;
     window.handleBackPress=function(){
-      if(document.querySelector('.sov.op')||document.querySelector('#img-lightbox.op')){
+      if(document.querySelector('.sov.op')||document.querySelector('#img-lightbox.op')||document.querySelector('#vac-apply-toast.sh')){
         return _origBack();
       }
       const bp=$b('page-bus');
