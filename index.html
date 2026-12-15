@@ -337,7 +337,7 @@
                 }),
               }
             );
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status} - ${await res.text()}`);
             const data = await res.json();
             return { room, data, error: null };
           } catch (err) {
