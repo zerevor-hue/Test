@@ -114,12 +114,8 @@
       text-align: center;
       user-select: none;
     }
-    .screen-raw-wrap {
-      margin-top: 10px;
-    }
-    .screen-raw-wrap details.raw-toggle summary {
-      text-align: left;
-    }
+    .screen-raw-wrap { margin-top: 10px; }
+    .screen-raw-wrap details.raw-toggle summary { text-align: left; }
     .raw-json {
       margin-top: 6px;
       font-size: 0.72rem;
@@ -214,11 +210,11 @@
       <h2>Firebase 연동 설정</h2>
       <div class="field">
         <label for="input-fb-url">Firebase Realtime Database 주소</label>
-        <input id="input-fb-url" type="url" placeholder="https://프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app" />
+        <input id="input-fb-url" type="url" placeholder="https://golf-67d3b-default-rtdb.firebaseio.com" />
       </div>
       <div class="field">
         <label for="input-secret-key">비밀 키 (SECRET_KEY)</label>
-        <input id="input-secret-key" type="password" placeholder="Tampermonkey에 넣은 SECRET_KEY" />
+        <input id="input-secret-key" type="password" placeholder="1234" />
       </div>
       <div class="modal-actions">
         <button class="secondary" onclick="closeSettings()">취소</button>
@@ -229,10 +225,10 @@
 
   <script>
     const DEFAULT_CONFIG = {
-      FIREBASE_URL: '',
-      SECRET_KEY: '',
+      FIREBASE_URL: 'https://golf-67d3b-default-rtdb.firebaseio.com',
+      SECRET_KEY: '1234',
       REFRESH_MS: 5000,
-      STALE_MS: 90000, // 90초 이상 중계 PC 응답 없으면 지연 표시
+      STALE_MS: 90000,
 
       SCREEN_ROOMS: [
         { name: '1번 방', id: 'MALA21120237' },
@@ -341,7 +337,7 @@
 
       try {
         const res = await fetch(
-          `${fbUrl}/golf/${encodeURIComponent(secretKey)}/screen.json`,
+          `${fbUrl}/dashboard_relay/${encodeURIComponent(secretKey)}/screen.json`,
           { cache: 'no-store' }
         );
         if (!res.ok) {
@@ -421,7 +417,6 @@
           `;
         }).join('');
 
-        // 스크린골프 원본 JSON 확인 토글 (테스트/디버깅용)
         const rawPayload = data.raw || data.practice || {};
         rawWrap.innerHTML = `
           <details class="raw-toggle" ${isScreenRawOpen ? 'open' : ''}>
@@ -550,12 +545,10 @@
 
     refreshAll();
 
-    // 탭이 보일 때만 5초 주기 갱신
     setInterval(() => {
       if (!document.hidden) refreshAll();
     }, DEFAULT_CONFIG.REFRESH_MS);
 
-    // 백그라운드에서 다시 화면으로 돌아오면 즉시 갱신
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) refreshAll();
     });
