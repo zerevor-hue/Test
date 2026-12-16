@@ -36,6 +36,7 @@
       font-size: 0.85rem;
     }
     button:hover { background: #228be6; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: #343a40; color: #e9ecef; }
     button.secondary:hover { background: #495057; }
 
@@ -56,9 +57,24 @@
     .relay-status.err { color: #ff6b6b; }
     .relay-status.ok { color: #69db7c; }
 
+    .cmd-banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      border: 1px solid #343a40;
+      background: #1e2227;
+    }
+    .cmd-banner.show { display: block; }
+    .cmd-banner.pending { border-color: #339af0; color: #74c0fc; background: #16222e; }
+    .cmd-banner.done { border-color: #40c057; color: #8ce99a; background: #14281b; }
+    .cmd-banner.error { border-color: #fa5252; color: #ffa8a8; background: #2b1618; }
+
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
       gap: 14px;
     }
     .card {
@@ -84,7 +100,7 @@
     .card.park .card-id { color: #b2f2bb; }
 
     .card-body {
-      padding: 16px 14px;
+      padding: 14px;
       text-align: center;
       flex: 1;
       display: flex;
@@ -106,7 +122,6 @@
     .time-big { font-size: 1.75rem; font-weight: 800; color: #ffd43b; }
     .sub-info { font-size: 0.78rem; color: #adb5bd; line-height: 1.4; }
 
-    /* 스크린골프 화면 복사 문구 표시 영역 */
     .screen-lines {
       display: flex;
       flex-direction: column;
@@ -115,23 +130,74 @@
       text-align: center;
     }
     .screen-line-main {
-      font-size: 1.1rem;
+      font-size: 1.08rem;
       font-weight: 700;
       color: #f1f3f5;
       line-height: 1.35;
       word-break: keep-all;
     }
-    .card.active .screen-line-main {
-      color: #ffd43b;
-    }
+    .card.active .screen-line-main { color: #ffd43b; }
     .screen-line-sub {
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       color: #ced4da;
       background: #16191d;
       padding: 5px 8px;
       border-radius: 6px;
       line-height: 1.4;
       word-break: keep-all;
+    }
+
+    /* 연습시간 타석오픈 컨트롤 영역 */
+    .practice-ctrl {
+      border-top: 1px solid #2c3035;
+      padding: 10px 12px;
+      background: #181c20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .preset-btn {
+      background: #2b3036;
+      color: #dee2e6;
+      font-size: 0.75rem;
+      padding: 5px 0;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .preset-btn:hover { background: #3b424a; }
+    .open-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .min-input {
+      width: 64px;
+      background: #121417;
+      border: 1px solid #495057;
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    .min-unit { font-size: 0.84rem; color: #adb5bd; }
+    .open-btn {
+      flex: 1;
+      background: #1971c2;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+    }
+    .open-btn:hover { background: #1864ab; }
+    .ctrl-hint {
+      font-size: 0.72rem;
+      color: #868e96;
+      text-align: center;
     }
 
     details.raw-toggle { margin-top: 8px; text-align: left; }
@@ -224,6 +290,7 @@
     <span class="badge badge-screen">스크린골프</span> 프렌즈스크린 (4개 룸)
     <span id="relay-status" class="relay-status"></span>
   </div>
+  <div id="cmd-banner" class="cmd-banner"></div>
   <div id="screen-grid" class="grid"></div>
   <div id="screen-raw-wrap" class="screen-raw-wrap"></div>
 
@@ -273,8 +340,13 @@
     };
 
     let isRefreshing = false;
+    let isCommandBusy = false;
     let isScreenRawOpen = false;
+    let cmdBannerTimer = null;
     const openParkRawNos = new Set();
+    const screenMinutesMap = Object.fromEntries(
+      DEFAULT_CONFIG.SCREEN_ROOMS.map(r => [r.id, 10])
+    );
 
     function getFbUrl() {
       const raw = (localStorage.getItem('golf_fb_url') || DEFAULT_CONFIG.FIREBASE_URL).trim();
@@ -342,11 +414,125 @@
       return `${m}분`;
     }
 
+    function showCmdBanner(type, text, autoHideMs = 0) {
+      const el = document.getElementById('cmd-banner');
+      if (cmdBannerTimer) {
+        clearTimeout(cmdBannerTimer);
+        cmdBannerTimer = null;
+      }
+      el.className = `cmd-banner show ${type}`;
+      el.textContent = text;
+      if (autoHideMs > 0) {
+        cmdBannerTimer = setTimeout(() => {
+          el.className = 'cmd-banner';
+        }, autoHideMs);
+      }
+    }
+
+    function setRoomMinutes(roomId, value) {
+      const n = Math.max(1, Math.min(600, parseInt(value, 10) || 10));
+      screenMinutesMap[roomId] = n;
+      const inputEl = document.getElementById(`min-input-${roomId}`);
+      if (inputEl) inputEl.value = n;
+    }
+
+    function onMinuteInput(roomId, el) {
+      const parsed = parseInt(el.value, 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        screenMinutesMap[roomId] = parsed;
+      }
+    }
+
+    async function sendOpenPractice(roomId, roomName) {
+      if (isCommandBusy) return;
+
+      const fbUrl = getFbUrl();
+      const secretKey = getSecretKey();
+      if (!fbUrl || !secretKey) {
+        alert('먼저 설정에서 Firebase DB 주소와 비밀 키를 입력해 주세요.');
+        return;
+      }
+
+      const inputEl = document.getElementById(`min-input-${roomId}`);
+      const mins = parseInt(inputEl ? inputEl.value : screenMinutesMap[roomId], 10);
+      if (!Number.isFinite(mins) || mins < 1 || mins > 600) {
+        alert('연습시간은 1~600분 사이의 숫자로 입력해 주세요.');
+        return;
+      }
+      screenMinutesMap[roomId] = mins;
+
+      if (!confirm(`${roomName}에 연습시간 ${mins}분 [타석오픈]을 실행할까요?`)) {
+        return;
+      }
+
+      const cmdUrl = `${fbUrl}/dashboard_relay/${encodeURIComponent(secretKey)}/command.json`;
+      const cmdId = `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      isCommandBusy = true;
+      document.querySelectorAll('.open-btn').forEach(btn => { btn.disabled = true; });
+      showCmdBanner('pending', `⏳ ${roomName} ${mins}분 타석오픈 명령을 카운터 PC로 전송 중...`);
+
+      try {
+        const putRes = await fetch(cmdUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: cmdId,
+            action: 'open_practice',
+            roomId,
+            roomName,
+            minutes: mins,
+            status: 'pending',
+            createdAt: Date.now(),
+          }),
+        });
+        if (!putRes.ok) throw new Error(`명령 전송 실패 (HTTP ${putRes.status})`);
+
+        // 최대 15초 동안 카운터 PC 실행 결과 확인
+        const deadline = Date.now() + 15000;
+        let finished = false;
+
+        while (Date.now() < deadline) {
+          await new Promise(r => setTimeout(r, 800));
+          const pollRes = await fetch(cmdUrl, { cache: 'no-store' });
+          if (!pollRes.ok) continue;
+          const cmd = await pollRes.json();
+          if (!cmd || cmd.id !== cmdId) continue;
+
+          if (cmd.status === 'running') {
+            showCmdBanner('pending', `🔵 카운터 PC에서 ${roomName} ${mins}분 타석오픈 실행 중...`);
+          } else if (cmd.status === 'done') {
+            showCmdBanner('done', `✅ ${cmd.message || `${roomName} ${mins}분 타석오픈 완료`}`, 7000);
+            finished = true;
+            break;
+          } else if (cmd.status === 'error' || cmd.status === 'expired') {
+            showCmdBanner('error', `❌ 실행 실패: ${cmd.message || '오류가 발생했습니다.'}`, 9000);
+            finished = true;
+            break;
+          }
+        }
+
+        if (!finished) {
+          showCmdBanner(
+            'error',
+            '⚠️ 카운터 PC 응답이 없습니다. 프렌즈스크린 탭이 열려 있고 v1.4 스크립트가 실행 중인지 확인해 주세요.',
+            9000
+          );
+        }
+      } catch (err) {
+        showCmdBanner('error', `❌ 명령 전송 오류: ${err.message}`, 9000);
+      } finally {
+        isCommandBusy = false;
+        document.querySelectorAll('.open-btn').forEach(btn => { btn.disabled = false; });
+        setTimeout(() => refreshAll(), 500);
+      }
+    }
+
     function detectScreenActive(lines) {
       if (!lines || lines.length === 0) return false;
       const joined = lines.join(' ');
       const primary = lines[0] || '';
-      const isPrimaryIdle = /대기|미사용|꺼짐|오프라인|미연결|연결\s*안됨|빈\s*방|종료|OFF/i.test(primary);
+      const isPrimaryIdle = /FRIENDS\s*SCREEN|대기|미사용|꺼짐|오프라인|미연결|연결\s*안됨|빈\s*방|종료|OFF/i.test(primary);
       const hasActiveWord = /진행|이용\s*중|게임\s*중|플레이|라운드|스트로크|포썸|매치|연습\s*중|\d+\s*홀|남은\s*시간|남음|\d{1,2}:\d{2}/.test(joined);
       return !isPrimaryIdle && hasActiveWord;
     }
@@ -358,6 +544,15 @@
       const relayEl = document.getElementById('relay-status');
       const fbUrl = getFbUrl();
       const secretKey = getSecretKey();
+
+      // 사용자가 시간 입력칸을 직접 수정 중이면 포커스가 풀리지 않게 이번 렌더만 건너뜀
+      if (
+        document.activeElement &&
+        document.activeElement.tagName === 'INPUT' &&
+        grid.contains(document.activeElement)
+      ) {
+        return;
+      }
 
       if (!fbUrl || !secretKey) {
         relayEl.className = 'relay-status';
@@ -427,7 +622,7 @@
           grid.innerHTML = `
             <div class="notice-box">
               구버전 중계 스크립트 데이터입니다.<br />
-              Tampermonkey 스크립트를 <strong>v1.3</strong>으로 교체한 뒤 프렌즈스크린 페이지를 새로고침해 주세요.
+              Tampermonkey 스크립트를 <strong>v1.4</strong>로 교체한 뒤 프렌즈스크린 페이지를 새로고침해 주세요.
             </div>
           `;
           return;
@@ -455,8 +650,9 @@
 
           const lines = Array.isArray(info.lines) ? info.lines.filter(Boolean) : [];
           const isRunning = detectScreenActive(lines);
-          const mainLine = lines[0] || '내용 없음';
+          const mainLine = lines[0] || '대기';
           const subLines = lines.slice(1);
+          const curMin = screenMinutesMap[room.id] || info.defaultMin || 10;
 
           return `
             <div class="card ${isRunning ? 'active' : ''}">
@@ -472,6 +668,34 @@
                   <div class="screen-line-main">${escapeHtml(mainLine)}</div>
                   ${subLines.map(line => `<div class="screen-line-sub">${escapeHtml(line)}</div>`).join('')}
                 </div>
+              </div>
+              <div class="practice-ctrl">
+                <div class="preset-row">
+                  <button type="button" class="preset-btn" onclick="setRoomMinutes('${room.id}', 10)">10분</button>
+                  <button type="button" class="preset-btn" onclick="setRoomMinutes('${room.id}', 20)">20분</button>
+                  <button type="button" class="preset-btn" onclick="setRoomMinutes('${room.id}', 30)">30분</button>
+                  <button type="button" class="preset-btn" onclick="setRoomMinutes('${room.id}', 60)">60분</button>
+                </div>
+                <div class="open-row">
+                  <input
+                    id="min-input-${escapeHtml(room.id)}"
+                    class="min-input"
+                    type="number"
+                    min="1"
+                    max="600"
+                    step="10"
+                    value="${escapeHtml(curMin)}"
+                    oninput="onMinuteInput('${room.id}', this)"
+                  />
+                  <span class="min-unit">분</span>
+                  <button
+                    type="button"
+                    class="open-btn"
+                    ${isCommandBusy ? 'disabled' : ''}
+                    onclick="sendOpenPractice('${room.id}', '${escapeHtml(room.name)}')"
+                  >+ 타석오픈</button>
+                </div>
+                ${info.canOpen === false ? '<div class="ctrl-hint">⚠️ 카운터 화면에서 타석오픈 버튼 미감지</div>' : ''}
               </div>
             </div>
           `;
