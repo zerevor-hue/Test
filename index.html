@@ -58,7 +58,7 @@
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
       gap: 14px;
     }
     .card {
@@ -106,6 +106,34 @@
     .time-big { font-size: 1.75rem; font-weight: 800; color: #ffd43b; }
     .sub-info { font-size: 0.78rem; color: #adb5bd; line-height: 1.4; }
 
+    /* 스크린골프 화면 복사 문구 표시 영역 */
+    .screen-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 2px;
+      text-align: center;
+    }
+    .screen-line-main {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #f1f3f5;
+      line-height: 1.35;
+      word-break: keep-all;
+    }
+    .card.active .screen-line-main {
+      color: #ffd43b;
+    }
+    .screen-line-sub {
+      font-size: 0.84rem;
+      color: #ced4da;
+      background: #16191d;
+      padding: 5px 8px;
+      border-radius: 6px;
+      line-height: 1.4;
+      word-break: keep-all;
+    }
+
     details.raw-toggle { margin-top: 8px; text-align: left; }
     details.raw-toggle summary {
       font-size: 0.74rem;
@@ -124,7 +152,7 @@
       padding: 8px;
       border-radius: 6px;
       color: #a5d8ff;
-      max-height: 180px;
+      max-height: 220px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-all;
@@ -314,6 +342,15 @@
       return `${m}분`;
     }
 
+    function detectScreenActive(lines) {
+      if (!lines || lines.length === 0) return false;
+      const joined = lines.join(' ');
+      const primary = lines[0] || '';
+      const isPrimaryIdle = /대기|미사용|꺼짐|오프라인|미연결|연결\s*안됨|빈\s*방|종료|OFF/i.test(primary);
+      const hasActiveWord = /진행|이용\s*중|게임\s*중|플레이|라운드|스트로크|포썸|매치|연습\s*중|\d+\s*홀|남은\s*시간|남음|\d{1,2}:\d{2}/.test(joined);
+      return !isPrimaryIdle && hasActiveWord;
+    }
+
     // 1. 스크린골프 조회 (Firebase RTDB 읽기)
     async function fetchScreen() {
       const grid = document.getElementById('screen-grid');
@@ -372,7 +409,7 @@
           rawWrap.innerHTML = '';
           grid.innerHTML = `
             <div class="notice-box">
-              <div class="error-msg">${escapeHtml(data.reason || '프렌즈스크린 로그인 필요')}</div>
+              <div class="error-msg">${escapeHtml(data.reason || '프렌즈스크린 확인 필요')}</div>
             </div>
           `;
           return;
@@ -386,19 +423,40 @@
           relayEl.textContent = `● 중계 PC 연결됨 (${formatClock(updatedAt)})`;
         }
 
-        const practice = data.practice || {};
+        if (!data.rooms) {
+          grid.innerHTML = `
+            <div class="notice-box">
+              구버전 중계 스크립트 데이터입니다.<br />
+              Tampermonkey 스크립트를 <strong>v1.3</strong>으로 교체한 뒤 프렌즈스크린 페이지를 새로고침해 주세요.
+            </div>
+          `;
+          return;
+        }
+
+        const rooms = data.rooms || {};
 
         grid.innerHTML = DEFAULT_CONFIG.SCREEN_ROOMS.map(room => {
-          const rawVal = practice[room.id];
-          let info = null;
-          if (rawVal) {
-            try { info = typeof rawVal === 'string' ? JSON.parse(rawVal) : rawVal; } catch {}
+          const info = rooms[room.id];
+
+          if (!info || !info.found) {
+            return `
+              <div class="card">
+                <div class="card-header">
+                  <span>${escapeHtml(room.name)}</span>
+                  <span class="card-id">${escapeHtml(room.id)}</span>
+                </div>
+                <div class="card-body">
+                  <span class="status-pill">미감지</span>
+                  <div class="sub-info">프렌즈스크린 화면에서 이 방을 찾지 못했습니다.</div>
+                </div>
+              </div>
+            `;
           }
 
-          const minutes = info ? (Number(info.time) || 0) : 0;
-          const isRunning = minutes > 0;
-          const timeText = isRunning ? formatDuration(minutes) : '대기';
-          const subText = info?.tdate ? `장비 갱신: ${String(info.tdate).slice(11, 19)}` : '대기 중';
+          const lines = Array.isArray(info.lines) ? info.lines.filter(Boolean) : [];
+          const isRunning = detectScreenActive(lines);
+          const mainLine = lines[0] || '내용 없음';
+          const subLines = lines.slice(1);
 
           return `
             <div class="card ${isRunning ? 'active' : ''}">
@@ -410,18 +468,19 @@
                 <span class="status-pill ${isRunning ? 'on' : ''}">
                   ${isRunning ? '이용 중' : '대기'}
                 </span>
-                <div class="time-big">${escapeHtml(timeText)}</div>
-                <div class="sub-info">${escapeHtml(subText)}</div>
+                <div class="screen-lines">
+                  <div class="screen-line-main">${escapeHtml(mainLine)}</div>
+                  ${subLines.map(line => `<div class="screen-line-sub">${escapeHtml(line)}</div>`).join('')}
+                </div>
               </div>
             </div>
           `;
         }).join('');
 
-        const rawPayload = data.raw || data.practice || {};
         rawWrap.innerHTML = `
           <details class="raw-toggle" ${isScreenRawOpen ? 'open' : ''}>
             <summary>스크린골프 원본 JSON 보기</summary>
-            <div class="raw-json">${escapeHtml(JSON.stringify(rawPayload, null, 2))}</div>
+            <div class="raw-json">${escapeHtml(JSON.stringify(data, null, 2))}</div>
           </details>
         `;
         const screenDetails = rawWrap.querySelector('details');
