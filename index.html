@@ -46,10 +46,15 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
     .badge { padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; color: #fff; }
     .badge-screen { background: #1971c2; }
     .badge-park { background: #2b8a3e; }
+    .relay-status { font-size: 0.78rem; font-weight: 500; color: #adb5bd; margin-left: auto; }
+    .relay-status.warn { color: #ffd43b; }
+    .relay-status.err { color: #ff6b6b; }
+    .relay-status.ok { color: #69db7c; }
 
     .grid {
       display: grid;
@@ -97,39 +102,58 @@
       color: #ced4da;
     }
     .status-pill.on { background: #1c7ed6; color: #fff; }
-    .time-big { font-size: 1.8rem; font-weight: 800; color: #ffd43b; }
-    .sub-info { font-size: 0.76rem; color: #868e96; word-break: break-all; }
+    .card.park .status-pill.on { background: #2b8a3e; color: #fff; }
+    .time-big { font-size: 1.75rem; font-weight: 800; color: #ffd43b; }
+    .sub-info { font-size: 0.78rem; color: #adb5bd; line-height: 1.4; }
 
-    .raw-json {
+    details.raw-toggle { margin-top: 8px; text-align: left; }
+    details.raw-toggle summary {
+      font-size: 0.74rem;
+      color: #868e96;
+      cursor: pointer;
+      text-align: center;
+      user-select: none;
+    }
+    .screen-raw-wrap {
+      margin-top: 10px;
+    }
+    .screen-raw-wrap details.raw-toggle summary {
       text-align: left;
+    }
+    .raw-json {
+      margin-top: 6px;
       font-size: 0.72rem;
       background: #121417;
+      border: 1px solid #2c3035;
       padding: 8px;
       border-radius: 6px;
       color: #a5d8ff;
-      max-height: 130px;
+      max-height: 180px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-all;
     }
+
     .notice-box {
       grid-column: 1 / -1;
       background: #252a30;
       border: 1px dashed #495057;
       border-radius: 8px;
-      padding: 16px;
+      padding: 18px;
       font-size: 0.88rem;
       color: #ced4da;
       text-align: center;
+      line-height: 1.6;
     }
-    .error-msg { color: #ff6b6b; font-size: 0.82rem; }
+    .notice-box button { margin-top: 10px; }
+    .error-msg { color: #ff6b6b; font-size: 0.84rem; }
 
     /* 설정 모달 */
     .modal-backdrop {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.7);
+      background: rgba(0, 0, 0, 0.72);
       align-items: center;
       justify-content: center;
       padding: 16px;
@@ -141,7 +165,7 @@
       border: 1px solid #343a40;
       border-radius: 12px;
       width: 100%;
-      max-width: 420px;
+      max-width: 440px;
       padding: 20px;
       display: flex;
       flex-direction: column;
@@ -174,8 +198,10 @@
 
   <div class="section-title">
     <span class="badge badge-screen">스크린골프</span> 프렌즈스크린 (4개 룸)
+    <span id="relay-status" class="relay-status"></span>
   </div>
   <div id="screen-grid" class="grid"></div>
+  <div id="screen-raw-wrap" class="screen-raw-wrap"></div>
 
   <div class="section-title">
     <span class="badge badge-park">파크골프</span> 프로GTR 파크골프 (3개 룸)
@@ -185,14 +211,14 @@
   <!-- 설정 모달 -->
   <div id="settings-modal" class="modal-backdrop">
     <div class="modal">
-      <h2>연동 설정</h2>
+      <h2>Firebase 연동 설정</h2>
       <div class="field">
-        <label for="input-worker-url">Cloudflare Worker 주소</label>
-        <input id="input-worker-url" type="url" placeholder="https://golf.계정.workers.dev" />
+        <label for="input-fb-url">Firebase Realtime Database 주소</label>
+        <input id="input-fb-url" type="url" placeholder="https://프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app" />
       </div>
       <div class="field">
-        <label for="input-api-key">API_KEY (워커 환경변수에 넣은 값)</label>
-        <input id="input-api-key" type="password" placeholder="설정한 API_KEY 입력" />
+        <label for="input-secret-key">비밀 키 (SECRET_KEY)</label>
+        <input id="input-secret-key" type="password" placeholder="Tampermonkey에 넣은 SECRET_KEY" />
       </div>
       <div class="modal-actions">
         <button class="secondary" onclick="closeSettings()">취소</button>
@@ -202,12 +228,11 @@
   </div>
 
   <script>
-    // 로컬 파일로만 쓸 경우 아래 값을 직접 채워도 됩니다.
-    // 비워두면 우측 상단 [⚙️ 설정]에서 입력한 값(localStorage)을 사용합니다.
     const DEFAULT_CONFIG = {
-      WORKER_URL: '',
-      API_KEY: '',
+      FIREBASE_URL: '',
+      SECRET_KEY: '',
       REFRESH_MS: 5000,
+      STALE_MS: 90000, // 90초 이상 중계 PC 응답 없으면 지연 표시
 
       SCREEN_ROOMS: [
         { name: '1번 방', id: 'MALA21120237' },
@@ -216,7 +241,6 @@
         { name: '7번 방', id: 'MALA21120236' },
       ],
 
-      // 002, 003 코드가 실제와 다르면 해당 코드로 수정
       PARK_ROOMS: [
         { name: '9-1번', no: '001', code: 'ZZZZBBBBCCCCDDDD384001' },
         { name: '9-2번', no: '002', code: 'ZZZZBBBBCCCCDDDD384002' },
@@ -224,18 +248,27 @@
       ],
     };
 
-    function getWorkerUrl() {
-      const url = localStorage.getItem('golf_worker_url') || DEFAULT_CONFIG.WORKER_URL;
-      return url.trim().replace(/\/+$/, '');
+    let isRefreshing = false;
+    let isScreenRawOpen = false;
+    const openParkRawNos = new Set();
+
+    function getFbUrl() {
+      const raw = (localStorage.getItem('golf_fb_url') || DEFAULT_CONFIG.FIREBASE_URL).trim();
+      if (!raw) return '';
+      try {
+        return new URL(raw.startsWith('http') ? raw : `https://${raw}`).origin;
+      } catch {
+        return raw.replace(/\/+$/, '');
+      }
     }
 
-    function getApiKey() {
-      return (localStorage.getItem('golf_api_key') || DEFAULT_CONFIG.API_KEY).trim();
+    function getSecretKey() {
+      return (localStorage.getItem('golf_fb_key') || DEFAULT_CONFIG.SECRET_KEY).trim();
     }
 
     function openSettings() {
-      document.getElementById('input-worker-url').value = getWorkerUrl();
-      document.getElementById('input-api-key').value = getApiKey();
+      document.getElementById('input-fb-url').value = getFbUrl();
+      document.getElementById('input-secret-key').value = getSecretKey();
       document.getElementById('settings-modal').classList.add('open');
     }
 
@@ -244,10 +277,21 @@
     }
 
     function saveSettings() {
-      const url = document.getElementById('input-worker-url').value.trim().replace(/\/+$/, '');
-      const key = document.getElementById('input-api-key').value.trim();
-      localStorage.setItem('golf_worker_url', url);
-      localStorage.setItem('golf_api_key', key);
+      const rawUrl = document.getElementById('input-fb-url').value.trim();
+      const key = document.getElementById('input-secret-key').value.trim();
+
+      let cleanUrl = '';
+      if (rawUrl) {
+        try {
+          cleanUrl = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`).origin;
+        } catch {
+          alert('올바른 Firebase DB 주소를 입력해 주세요.');
+          return;
+        }
+      }
+
+      localStorage.setItem('golf_fb_url', cleanUrl);
+      localStorage.setItem('golf_fb_key', key);
       closeSettings();
       refreshAll();
     }
@@ -256,49 +300,115 @@
       return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
-    // 1. 스크린골프 조회 (Cloudflare Worker 경유)
+    function formatClock(ts) {
+      if (!ts) return '-';
+      const d = new Date(ts);
+      return isNaN(d) ? '-' : d.toTimeString().slice(0, 8);
+    }
+
+    function formatDuration(mins) {
+      if (mins <= 0) return '0분';
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      if (h > 0) return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
+      return `${m}분`;
+    }
+
+    // 1. 스크린골프 조회 (Firebase RTDB 읽기)
     async function fetchScreen() {
       const grid = document.getElementById('screen-grid');
-      const workerUrl = getWorkerUrl();
-      const apiKey = getApiKey();
+      const rawWrap = document.getElementById('screen-raw-wrap');
+      const relayEl = document.getElementById('relay-status');
+      const fbUrl = getFbUrl();
+      const secretKey = getSecretKey();
 
-      if (!workerUrl || !apiKey) {
+      if (!fbUrl || !secretKey) {
+        relayEl.className = 'relay-status';
+        relayEl.textContent = '';
+        rawWrap.innerHTML = '';
         grid.innerHTML = `
           <div class="notice-box">
-            우측 상단 <strong>⚙️ 설정</strong> 버튼을 눌러 Cloudflare Worker 주소와 API_KEY를 입력해 주세요.
+            Firebase DB 주소와 비밀 키(SECRET_KEY)를 입력하면 스크린골프 현황이 표시됩니다.<br />
+            <button onclick="openSettings()">⚙️ 설정 열기</button>
           </div>
         `;
         return;
       }
 
       try {
-        const res = await fetch(`${workerUrl}/screen/status`, {
-          headers: { 'X-API-Key': apiKey },
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const res = await fetch(
+          `${fbUrl}/golf/${encodeURIComponent(secretKey)}/screen.json`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) {
+          throw new Error(
+            res.status === 401 || res.status === 403
+              ? `HTTP ${res.status} (DB 규칙 또는 SECRET_KEY 불일치)`
+              : `HTTP ${res.status}`
+          );
+        }
+
         const data = await res.json();
+
+        if (!data) {
+          relayEl.className = 'relay-status warn';
+          relayEl.textContent = '중계 PC 데이터 대기 중';
+          rawWrap.innerHTML = '';
+          grid.innerHTML = `
+            <div class="notice-box">
+              아직 중계 PC에서 전송된 데이터가 없습니다.<br />
+              프렌즈스크린 탭 우측 하단에 <strong>🟢 대시보드 연동중</strong>이 뜨는지 확인해 주세요.
+            </div>
+          `;
+          return;
+        }
+
+        const updatedAt = Number(data.updatedAt || 0);
+        const ageMs = updatedAt ? Date.now() - updatedAt : Infinity;
+
+        if (data.ok === false) {
+          relayEl.className = 'relay-status err';
+          relayEl.textContent = `확인 필요 (${formatClock(updatedAt)})`;
+          rawWrap.innerHTML = '';
+          grid.innerHTML = `
+            <div class="notice-box">
+              <div class="error-msg">${escapeHtml(data.reason || '프렌즈스크린 로그인 필요')}</div>
+            </div>
+          `;
+          return;
+        }
+
+        if (ageMs > DEFAULT_CONFIG.STALE_MS) {
+          relayEl.className = 'relay-status warn';
+          relayEl.textContent = `⚠️ 응답 지연 (마지막 수신 ${formatClock(updatedAt)})`;
+        } else {
+          relayEl.className = 'relay-status ok';
+          relayEl.textContent = `● 중계 PC 연결됨 (${formatClock(updatedAt)})`;
+        }
+
         const practice = data.practice || {};
 
         grid.innerHTML = DEFAULT_CONFIG.SCREEN_ROOMS.map(room => {
-          const rawStr = practice[room.id];
+          const rawVal = practice[room.id];
           let info = null;
-          if (rawStr) {
-            try { info = JSON.parse(rawStr); } catch {}
+          if (rawVal) {
+            try { info = typeof rawVal === 'string' ? JSON.parse(rawVal) : rawVal; } catch {}
           }
 
-          const minutes = info ? Number(info.time) : 0;
+          const minutes = info ? (Number(info.time) || 0) : 0;
           const isRunning = minutes > 0;
-          const timeText = info ? `${info.time}분` : '대기';
-          const subText = info?.tdate ? `갱신: ${info.tdate.slice(11, 19)}` : '정보 없음';
+          const timeText = isRunning ? formatDuration(minutes) : '대기';
+          const subText = info?.tdate ? `장비 갱신: ${String(info.tdate).slice(11, 19)}` : '대기 중';
 
           return `
             <div class="card ${isRunning ? 'active' : ''}">
               <div class="card-header">
-                <span>${room.name}</span>
-                <span class="card-id">${room.id}</span>
+                <span>${escapeHtml(room.name)}</span>
+                <span class="card-id">${escapeHtml(room.id)}</span>
               </div>
               <div class="card-body">
                 <span class="status-pill ${isRunning ? 'on' : ''}">
@@ -310,7 +420,25 @@
             </div>
           `;
         }).join('');
+
+        // 스크린골프 원본 JSON 확인 토글 (테스트/디버깅용)
+        const rawPayload = data.raw || data.practice || {};
+        rawWrap.innerHTML = `
+          <details class="raw-toggle" ${isScreenRawOpen ? 'open' : ''}>
+            <summary>스크린골프 원본 JSON 보기</summary>
+            <div class="raw-json">${escapeHtml(JSON.stringify(rawPayload, null, 2))}</div>
+          </details>
+        `;
+        const screenDetails = rawWrap.querySelector('details');
+        if (screenDetails) {
+          screenDetails.addEventListener('toggle', () => {
+            isScreenRawOpen = screenDetails.open;
+          });
+        }
       } catch (err) {
+        relayEl.className = 'relay-status err';
+        relayEl.textContent = '조회 오류';
+        rawWrap.innerHTML = '';
         grid.innerHTML = `
           <div class="notice-box">
             <div class="error-msg">스크린골프 조회 실패: ${escapeHtml(err.message)}</div>
@@ -337,7 +465,7 @@
                 }),
               }
             );
-        if (!res.ok) throw new Error(`HTTP ${res.status} - ${await res.text()}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             return { room, data, error: null };
           } catch (err) {
@@ -351,8 +479,8 @@
           return `
             <div class="card park">
               <div class="card-header">
-                <span>${room.name}</span>
-                <span class="card-id">#${room.no}</span>
+                <span>${escapeHtml(room.name)}</span>
+                <span class="card-id">#${escapeHtml(room.no)}</span>
               </div>
               <div class="card-body">
                 <div class="error-msg">조회 실패: ${escapeHtml(error)}</div>
@@ -361,29 +489,76 @@
           `;
         }
 
+        const timeObj = data.time || {};
+        const endDate = timeObj.endTime ? new Date(timeObj.endTime) : null;
+        const startDate = timeObj.startTime ? new Date(timeObj.startTime) : null;
+        const remainMin = endDate && !isNaN(endDate)
+          ? Math.ceil((endDate.getTime() - Date.now()) / 60000)
+          : 0;
+        const isActive = Boolean(data.setTime) && remainMin > 0;
+
+        const fmtHm = (d) =>
+          d && !isNaN(d)
+            ? d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+            : '-';
+
+        const timeLabel = isActive ? formatDuration(remainMin) : '대기';
+        const periodText = startDate && endDate ? `${fmtHm(startDate)} ~ ${fmtHm(endDate)}` : '시간 미설정';
+        const isOpen = openParkRawNos.has(room.no);
+
         return `
-          <div class="card park">
+          <div class="card park ${isActive ? 'active' : ''}">
             <div class="card-header">
-              <span>${room.name}</span>
-              <span class="card-id">#${room.no}</span>
+              <span>${escapeHtml(room.name)}</span>
+              <span class="card-id">#${escapeHtml(room.no)}</span>
             </div>
             <div class="card-body">
-              <div class="raw-json">${escapeHtml(JSON.stringify(data, null, 2))}</div>
+              <span class="status-pill ${isActive ? 'on' : ''}">
+                ${isActive ? '시간 설정됨' : '대기'}
+              </span>
+              <div class="time-big">${escapeHtml(timeLabel)}</div>
+              <div class="sub-info">${escapeHtml(periodText)}</div>
+              <details class="raw-toggle" data-park-no="${escapeHtml(room.no)}" ${isOpen ? 'open' : ''}>
+                <summary>원본 JSON 보기</summary>
+                <div class="raw-json">${escapeHtml(JSON.stringify(data, null, 2))}</div>
+              </details>
             </div>
           </div>
         `;
       }).join('');
+
+      grid.querySelectorAll('details[data-park-no]').forEach(el => {
+        el.addEventListener('toggle', () => {
+          const no = el.getAttribute('data-park-no');
+          if (el.open) openParkRawNos.add(no);
+          else openParkRawNos.delete(no);
+        });
+      });
     }
 
     async function refreshAll() {
-      await Promise.all([fetchScreen(), fetchPark()]);
-      const now = new Date();
-      document.getElementById('last-updated').textContent =
-        `마지막 갱신: ${now.toTimeString().slice(0, 8)}`;
+      if (isRefreshing) return;
+      isRefreshing = true;
+      try {
+        await Promise.all([fetchScreen(), fetchPark()]);
+        document.getElementById('last-updated').textContent =
+          `마지막 갱신: ${new Date().toTimeString().slice(0, 8)}`;
+      } finally {
+        isRefreshing = false;
+      }
     }
 
     refreshAll();
-    setInterval(refreshAll, DEFAULT_CONFIG.REFRESH_MS);
+
+    // 탭이 보일 때만 5초 주기 갱신
+    setInterval(() => {
+      if (!document.hidden) refreshAll();
+    }, DEFAULT_CONFIG.REFRESH_MS);
+
+    // 백그라운드에서 다시 화면으로 돌아오면 즉시 갱신
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshAll();
+    });
   </script>
 </body>
 </html>
