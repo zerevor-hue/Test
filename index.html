@@ -960,8 +960,8 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=25813"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=3028"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
 
@@ -1049,7 +1049,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 <!-- ══ 회원 관리 ══ -->
 <div class="page" id="page-members">
   <div class="search-bar">
-    <input type="text" id="searchInput" placeholder="이름 · 전화번호 · 차량번호 (* 와일드카드)" oninput="filterMembers()">
+    <input type="text" id="searchInput" placeholder="이름 · 전화번호 · 차량번호 (* 와일드카드)" oninput="debouncedFilterMembers()">
     <select id="gradeFilter" onchange="filterMembers()">
       <option value="">전체</option>
       <optgroup label="🏌️ 스크린">
@@ -1107,7 +1107,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 
       <div style="margin-bottom:14px;">
         <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;">이름 검색</div>
-        <input type="text" id="statsNameFilter" placeholder="이름 입력..." oninput="calcStats()"
+        <input type="text" id="statsNameFilter" placeholder="이름 입력..." oninput="debouncedCalcStats()"
           style="width:100%;padding:8px 10px;border:0.5px solid var(--border-md);border-radius:8px;font-size:14px;font-family:inherit;">
       </div>
 
@@ -1689,6 +1689,7 @@ onValue(ref(db, 'bookings'), snapshot => {
 
   bookingsDB.screen = newDB.screen;
   bookingsDB.park = newDB.park;
+  if (typeof invalidateBookingsCache === 'function') invalidateBookingsCache();
 
   if (!fbInitialized) {
     fbInitialized = true;
@@ -1697,9 +1698,13 @@ onValue(ref(db, 'bookings'), snapshot => {
   }
   try {
     ['screen','park'].forEach(type => {
-      if (typeof refreshTable === 'function') refreshTable(type);
-      if (typeof renderCal === 'function') renderCal(type);
+      if (typeof refreshTable === 'function') refreshTable(type, true);
+      const pop = document.getElementById(`cal_${type}`);
+      if (pop && pop.classList.contains('open') && typeof renderCal === 'function') renderCal(type);
     });
+    if (typeof refreshDailySummary === 'function') refreshDailySummary();
+    if (document.getElementById('page-members')?.classList.contains('active') && typeof filterMembers === 'function') filterMembers();
+    if (document.getElementById('page-stats')?.classList.contains('active') && typeof calcStats === 'function') calcStats();
     document.getElementById('syncStatus').textContent = '✓ 동기화됨';
     document.getElementById('syncStatus').style.color = '#1a7a4a';
   } catch (e) {
@@ -1727,8 +1732,14 @@ onValue(ref(db, 'members'), snapshot => {
     else newMembers[id] = entry.data;
   });
   membersDB = newMembers;
-  if (typeof filterMembers === 'function') filterMembers();
-  if (typeof calcStats === 'function' && document.getElementById('page-stats').classList.contains('active')) calcStats();
+  if (typeof invalidateMembersCache === 'function') invalidateMembersCache();
+  if (document.getElementById('page-members')?.classList.contains('active') && typeof filterMembers === 'function') filterMembers();
+  if (document.getElementById('page-stats')?.classList.contains('active') && typeof calcStats === 'function') calcStats();
+  if (fbInitialized && document.getElementById('page-reservation')?.classList.contains('active') && typeof refreshTable === 'function') {
+    refreshTable('screen', true);
+    refreshTable('park', true);
+    if (typeof refreshDailySummary === 'function') refreshDailySummary();
+  }
 });
 
 // ── 인계사항 (Todo) ──
@@ -1742,7 +1753,8 @@ onValue(ref(db, 'todos'), snapshot => {
   const data = snapshot.val();
   todosDB = {};
   if (data) Object.entries(data).forEach(([id, val]) => { todosDB[id] = val; });
-  if (typeof renderTodos === 'function') renderTodos();
+  if (typeof updateTodoBadge === 'function') updateTodoBadge();
+  if (document.getElementById('page-schedule')?.classList.contains('active') && typeof renderTodos === 'function') renderTodos();
 });
 
 // ── 일정 (Schedule) ──
@@ -1756,7 +1768,7 @@ onValue(ref(db, 'schedules'), snapshot => {
   const data = snapshot.val();
   schedulesDB = {};
   if (data) Object.entries(data).forEach(([id, val]) => { schedulesDB[id] = val; });
-  if (typeof renderBigCalendar === 'function') renderBigCalendar();
+  if (document.getElementById('page-schedule')?.classList.contains('active') && typeof renderBigCalendar === 'function') renderBigCalendar();
 });
 
 // ── 근무 배정 (Shifts) ──
@@ -1777,7 +1789,7 @@ onValue(ref(db, 'shifts'), snapshot => {
       shiftsDB[date] = staff || {};
     });
   }
-  if (typeof renderBigCalendar === 'function') renderBigCalendar();
+  if (document.getElementById('page-schedule')?.classList.contains('active') && typeof renderBigCalendar === 'function') renderBigCalendar();
 });
 
 // ── 근무자 명단 Firebase 동기화 ──
@@ -1806,7 +1818,7 @@ window.fbSaveStaffColor = function(name, color) {
 onValue(ref(db, 'staffColors'), snapshot => {
   const data = snapshot.val();
   staffColorsDB = data || {};
-  if (typeof renderBigCalendar === 'function') renderBigCalendar();
+  if (document.getElementById('page-schedule')?.classList.contains('active') && typeof renderBigCalendar === 'function') renderBigCalendar();
   if (typeof renderWorkStaffPicks === 'function') {
     const bar = document.getElementById('workEditBar');
     if (bar && bar.style.display !== 'none') renderWorkStaffPicks();
@@ -1830,8 +1842,34 @@ const PALETTE_BLACKLIST = [
   {bg:'#FFD8D8',text:'#7a1a1a'},{bg:'#FFC8C8',text:'#6b1414'},{bg:'#FFE0E0',text:'#7a1a1a'},
 ];
 const paletteIdx = { screen: 0, park: 0, blacklist: 0 };
+let _membersCacheDirty = true;
+let _blacklistSet = new Set();
+let _memberByName = new Map();
+
+function invalidateMembersCache() {
+  _membersCacheDirty = true;
+}
+function ensureMembersCache() {
+  if (!_membersCacheDirty) return;
+  _membersCacheDirty = false;
+  _blacklistSet = new Set();
+  _memberByName = new Map();
+  for (const id in membersDB) {
+    const m = membersDB[id];
+    if (!m || !m.name) continue;
+    if (m.blacklist === true) _blacklistSet.add(m.name);
+    if (!_memberByName.has(m.name)) _memberByName.set(m.name, m);
+  }
+}
+function findMemberByName(name) {
+  if (!name) return null;
+  ensureMembersCache();
+  return _memberByName.get(name) || null;
+}
 function isBlacklisted(name) {
-  return Object.values(membersDB).some(m => m.name === name && m.blacklist === true);
+  if (!name) return false;
+  ensureMembersCache();
+  return _blacklistSet.has(name);
 }
 function nextPalette(type, name) {
   if (name && isBlacklisted(name)) {
@@ -1851,7 +1889,9 @@ for (let h = START_H; h < END_H; h++)
   for (let m = 0; m < 60; m += 10)
     slots.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
 slots.push('22:00');
-function si(t) { return slots.indexOf(t); }
+const _slotIndexMap = Object.create(null);
+slots.forEach((t, i) => { _slotIndexMap[t] = i; });
+function si(t) { return _slotIndexMap[t] !== undefined ? _slotIndexMap[t] : -1; }
 
 function toDateStr(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function formatLabel(s) {
@@ -1904,25 +1944,131 @@ function saveToStorage(type, key, data) {
 
 function bKey(date,bayIdx,start){ return `${date}__${bayIdx}__${start}`; }
 
+let _bookingsCacheDirty = true;
+let _bookingsByDate = { screen: Object.create(null), park: Object.create(null) };
+let _bookingDatesSet = { screen: new Set(), park: new Set() };
+let _memberStatsCache = new Map();
+const _dowCache = Object.create(null);
+
+function getDowCached(dateStr) {
+  let d = _dowCache[dateStr];
+  if (d === undefined) {
+    d = new Date(dateStr).getDay();
+    _dowCache[dateStr] = d;
+  }
+  return d;
+}
+
+function invalidateBookingsCache() {
+  _bookingsCacheDirty = true;
+}
+
+function ensureBookingsCache() {
+  if (!_bookingsCacheDirty) return;
+  _bookingsCacheDirty = false;
+  const byDate = { screen: Object.create(null), park: Object.create(null) };
+  const datesSet = { screen: new Set(), park: new Set() };
+  const stats = new Map();
+
+  for (const type of ['screen', 'park']) {
+    const dbMap = bookingsDB[type];
+    const typeByDate = byDate[type];
+    const typeDates = datesSet[type];
+    for (const key in dbMap) {
+      const b = dbMap[key];
+      if (!b || !b.date) continue;
+      const startIdx = si(b.start);
+      const endIdx = si(b.end);
+      if (!typeByDate[b.date]) {
+        typeByDate[b.date] = [];
+        typeDates.add(b.date);
+      }
+      typeByDate[b.date].push({ key, b, startIdx, endIdx });
+
+      const rawName = (b.name || '').trim();
+      if (!rawName) continue;
+      const names = rawName.split(/\s+/);
+      const games = parseInt(b.games, 10) || 1;
+      const dow = getDowCached(b.date);
+      const isWe = (dow === 0 || dow === 6);
+      const h = parseInt((b.start || '09:00').slice(0, 2), 10);
+      const tbKey = h < 12 ? '오전(~12시)' : h < 17 ? '오후(12~17시)' : h < 20 ? '저녁(17~20시)' : '야간(20시~)';
+
+      for (let ni = 0; ni < names.length; ni++) {
+        const nm = names[ni];
+        if (!nm) continue;
+        let st = stats.get(nm);
+        if (!st) {
+          st = {
+            visits: 0,
+            lastDate: '',
+            sc: 0,
+            pk: 0,
+            tot: 0,
+            weCnt: 0,
+            wdCnt: 0,
+            tb: { '오전(~12시)': 0, '오후(12~17시)': 0, '저녁(17~20시)': 0, '야간(20시~)': 0 },
+            topTime: null,
+          };
+          stats.set(nm, st);
+        }
+        st.visits += games;
+        if (b.date > st.lastDate) st.lastDate = b.date;
+        if (type === 'screen') st.sc++;
+        else st.pk++;
+        st.tot++;
+        if (isWe) st.weCnt++;
+        else st.wdCnt++;
+        st.tb[tbKey]++;
+      }
+    }
+  }
+
+  for (const st of stats.values()) {
+    let bestKey = '오전(~12시)';
+    let bestVal = -1;
+    for (const k in st.tb) {
+      if (st.tb[k] > bestVal) {
+        bestVal = st.tb[k];
+        bestKey = k;
+      }
+    }
+    st.topTime = [bestKey, bestVal];
+  }
+
+  _bookingsByDate = byDate;
+  _bookingDatesSet = datesSet;
+  _memberStatsCache = stats;
+}
+
 function getAt(type,date,bayIdx,time){
-  for(const key in bookingsDB[type]){
-    const b=bookingsDB[type][key];
-    if(b.date!==date||b.bayIdx!==bayIdx) continue;
-    if(si(time)>=si(b.start)&&si(time)<si(b.end)) return {key,b};
+  ensureBookingsCache();
+  const list = _bookingsByDate[type][date];
+  if (!list) return null;
+  const ti = si(time);
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (item.b.bayIdx !== bayIdx) continue;
+    if (ti >= item.startIdx && ti < item.endIdx) return { key: item.key, b: item.b };
   }
   return null;
 }
 function hasConflict(type,date,bayIdx,start,end,excludeKey){
-  const s=si(start),e=si(end);
-  for(const key in bookingsDB[type]){
-    if(key===excludeKey) continue;
-    const b=bookingsDB[type][key];
-    if(b.date!==date||b.bayIdx!==bayIdx) continue;
-    if(s<si(b.end)&&e>si(b.start)) return true;
+  ensureBookingsCache();
+  const list = _bookingsByDate[type][date];
+  if (!list) return false;
+  const s = si(start), e = si(end);
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (item.key === excludeKey || item.b.bayIdx !== bayIdx) continue;
+    if (s < item.endIdx && e > item.startIdx) return true;
   }
   return false;
 }
-function hasBookingOnDate(type,date){ return Object.values(bookingsDB[type]).some(b=>b.date===date); }
+function hasBookingOnDate(type,date){
+  ensureBookingsCache();
+  return _bookingDatesSet[type].has(date);
+}
 
 const BOARDS = [
   { id:'boardScreen', type:'screen', title:'스크린골프 예약 현황', bays:['1번 방','3번 방','5번 방','7번 방'] },
@@ -1969,7 +2115,7 @@ function toggleDimmed(type, key){
   if(!b.dimmed) delete saveData.dimmed;
   window.fbSave(type, key, saveData);
   refreshTable(type);
-  renderCal(type);
+  if(document.getElementById(`cal_${type}`)?.classList.contains('open')) renderCal(type);
 }
 
 function renderCal(type){
@@ -2209,7 +2355,7 @@ function showTipForBooking(e,b){
   if(b.note) html+=`<div style="font-size:11px;opacity:0.75;margin-bottom:6px;">📝 ${b.note}</div>`;
 
   names.forEach((name,i)=>{
-    const m=Object.values(membersDB).find(x=>x.name===name);
+    const m=findMemberByName(name);
     const border=i>0?'border-top:1px solid rgba(255,255,255,0.15);padding-top:6px;margin-top:6px;':'';
     html+=`<div style="${border}">`;
     if(!m){
@@ -2346,10 +2492,12 @@ document.addEventListener('mouseup',()=>{
     const nk=bKey(b.date,bayIdx,start),nd={...b,bayIdx,start,end};
     delete bookingsDB[type][key];
     bookingsDB[type][nk]=nd;
+    invalidateBookingsCache();
     if(window.fbMove) window.fbMove(type,key,nk,nd);
     document.getElementById('syncStatus').textContent='↑ 저장 중...';
     document.getElementById('syncStatus').style.color='#888';
-    refreshTable(type); renderCal(type);
+    refreshTable(type);
+    if(document.getElementById(`cal_${type}`)?.classList.contains('open')) renderCal(type);
     drag=null;
   } else if(drag.moved){
     document.querySelectorAll('.dragging').forEach(el=>el.classList.remove('dragging'));
@@ -2394,21 +2542,42 @@ function onTED(){
     const nk=bKey(b.date,bayIdx,start),nd={...b,bayIdx,start,end};
     delete bookingsDB[type][key];
     bookingsDB[type][nk]=nd;
+    invalidateBookingsCache();
     if(window.fbMove) window.fbMove(type,key,nk,nd);
     document.getElementById('syncStatus').textContent='↑ 저장 중...';
     document.getElementById('syncStatus').style.color='#888';
-    refreshTable(type); renderCal(type);
+    refreshTable(type);
+    if(document.getElementById(`cal_${type}`)?.classList.contains('open')) renderCal(type);
   } else {document.querySelectorAll('.dragging').forEach(el=>el.classList.remove('dragging'));refreshTable(drag.type);}
   drag=null;
 }
 
-function refreshTable(type){
+function refreshTable(type, skipSummary = false){
   const tbody=document.getElementById(`tbody_${type}`); if(!tbody) return;
-  const date=boardState[type].date,timeSlots=slots.slice(0,-1);
-  Array.from(tbody.rows).forEach((row,ti)=>{
-    const time=timeSlots[ti];
-    Array.from(row.cells).slice(1).forEach((td,bi)=>{
-      const found=getAt(type,date,bi,time);
+  ensureBookingsCache();
+  ensureMembersCache();
+  const date=boardState[type].date;
+  const slotCount=slots.length-1;
+  const dayList=_bookingsByDate[type][date]||[];
+  const dayGrid=[new Array(slotCount),new Array(slotCount),new Array(slotCount),new Array(slotCount)];
+  for(let i=0;i<dayList.length;i++){
+    const item=dayList[i];
+    const bi=item.b.bayIdx;
+    if(bi<0||bi>3) continue;
+    const sIdx=Math.max(0,item.startIdx);
+    const eIdx=Math.min(slotCount,item.endIdx);
+    for(let t=sIdx;t<eIdx;t++) dayGrid[bi][t]=item;
+  }
+
+  const rows=tbody.rows;
+  for(let ti=0;ti<slotCount;ti++){
+    const row=rows[ti]; if(!row) break;
+    const time=slots[ti];
+    const isHalf=time.endsWith(':30');
+    const cells=row.cells;
+    for(let bi=0;bi<4;bi++){
+      const td=cells[bi+1]; if(!td) continue;
+      const found=dayGrid[bi][ti];
       if(found){
         const b=found.b;
         const bl=isBlacklisted(b.name);
@@ -2416,13 +2585,14 @@ function refreshTable(type){
         const p=dimmed?{bg:'rgba(150,150,150,0.25)',text:'#999',border:'rgba(150,150,150,0.4)'}:
                 (b.palette&&!bl)?b.palette:nextPalette(type,b.name);
         if(bl) b.palette=p;
-        const prevBorderTop=td.style.borderTop;
+        td.dataset.occ='1';
         td.className='slot booked';
         td.style.background='transparent';
         td.style.borderColor='rgba(0,0,0,0.08)';
-        if(prevBorderTop) td.style.borderTop=prevBorderTop;
-        const isStart=(time===b.start),duration=si(b.end)-si(b.start),totalHeight=duration*22;
+        if(isHalf) td.style.borderTop='1px solid rgba(0,0,0,0.08)';
+        const isStart=(ti===found.startIdx);
         if(isStart){
+          const duration=found.endIdx-found.startIdx,totalHeight=duration*22;
           td.style.overflow='visible'; td.style.position='relative'; td.style.zIndex='3';
           const memoLine=b.note?`<span class="slot-memo" style="color:${p.text}">📝 ${b.note}</span>`:'';
           const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
@@ -2444,22 +2614,20 @@ function refreshTable(type){
             ${blLabel}
             <span class="slot-time" style="color:${p.text}">${b.start} ~ ${b.end}</span>
             ${nameLines}
-            <span class="slot-sub" style="color:${p.text}">${b.people}명 ${gamesSpan}${holeSpan}</span>${memoLine}</div>`;
-          const cbtn=document.createElement('button');
-          cbtn.className='slot-check-btn';
-          cbtn.textContent=dimmed?'✓':'';
-          cbtn.style.cssText=`position:absolute;top:3px;right:3px;width:18px;height:18px;
-            border-radius:50%;z-index:5;pointer-events:none;cursor:default;
-            border:1.5px solid ${dimmed?'rgba(60,60,60,0.8)':'rgba(255,255,255,0.6)'};
-            background:${dimmed?'rgba(60,60,60,0.5)':'rgba(255,255,255,0.15)'};
-            color:#fff;font-size:9px;font-weight:900;padding:0;line-height:1;
-            display:flex;align-items:center;justify-content:center;`;
-          td.appendChild(cbtn);
-        } else {td.style.overflow='visible';td.style.position='relative';td.innerHTML='';}
-      } else {td.className='slot empty';td.style.cssText='';td.innerHTML='';}
-    });
-  });
-  refreshDailySummary();
+            <span class="slot-sub" style="color:${p.text}">${b.people}명 ${gamesSpan}${holeSpan}</span>${memoLine}</div><button class="slot-check-btn" style="position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;z-index:5;pointer-events:none;cursor:default;border:1.5px solid ${dimmed?'rgba(60,60,60,0.8)':'rgba(255,255,255,0.6)'};background:${dimmed?'rgba(60,60,60,0.5)':'rgba(255,255,255,0.15)'};color:#fff;font-size:9px;font-weight:900;padding:0;line-height:1;display:flex;align-items:center;justify-content:center;">${dimmed?'✓':''}</button>`;
+        } else {
+          td.style.overflow='visible'; td.style.position='relative'; td.style.zIndex='';
+          if(td.innerHTML) td.innerHTML='';
+        }
+      } else if(td.dataset.occ==='1'){
+        td.dataset.occ='';
+        td.className='slot empty';
+        td.style.cssText=isHalf?'border-top:1px solid rgba(0,0,0,0.08);':'';
+        if(td.innerHTML) td.innerHTML='';
+      }
+    }
+  }
+  if(!skipSummary) refreshDailySummary();
   updateNowLine(type);
 }
 
@@ -2509,7 +2677,8 @@ function refreshDailySummary(){
 }
 
 function renderSummaryCol(type,date,bayNames){
-  const bookings=Object.values(bookingsDB[type]).filter(b=>b.date===date);
+  ensureBookingsCache();
+  const bookings=(_bookingsByDate[type][date]||[]).map(item=>item.b);
   const prefix=type==='screen'?'dsScreen':'dsPark';
 
   const bookingCount=bookings.length;
@@ -2576,14 +2745,18 @@ function renderSummaryCol(type,date,bayNames){
 
   const wEl=document.getElementById(prefix+'Weekend');
   if(wEl){
-    const today7=toDateStr(new Date());
-    const d7=new Date(); d7.setDate(d7.getDate()-6);
-    const date7=toDateStr(d7);
-    const hMap7=getHolidayMap(new Date().getFullYear());
-    const recent7=Object.values(bookingsDB[type]).filter(b=>b.date>=date7&&b.date<=today7);
+    const baseDate=new Date();
+    const hMap7=getHolidayMap(baseDate.getFullYear());
+    const recent7=[];
+    for(let off=0;off<7;off++){
+      const dt=new Date(baseDate.getFullYear(),baseDate.getMonth(),baseDate.getDate()-off);
+      const ds=toDateStr(dt);
+      const dayItems=_bookingsByDate[type][ds];
+      if(dayItems) for(let k=0;k<dayItems.length;k++) recent7.push(dayItems[k].b);
+    }
     let wd7=0,we7=0;
     recent7.forEach(b=>{
-      const dow=new Date(b.date).getDay();
+      const dow=getDowCached(b.date);
       const isWE=(dow===0||dow===6||!!hMap7[b.date]);
       if(isWE) we7++; else wd7++;
     });
@@ -2672,11 +2845,13 @@ function updateEndOpts(){
     const date=document.getElementById('mDate').value;
     const bayIdx=parseInt(document.getElementById('mBay').value);
     if(type && date && !isNaN(bayIdx)){
-      Object.entries(bookingsDB[type]||{}).forEach(([key,b])=>{
-        if(key===editKey) return;
-        if(b.date!==date||b.bayIdx!==bayIdx) return;
-        bookings.push({startIdx:si(b.start),endIdx:si(b.end)});
-      });
+      ensureBookingsCache();
+      const dayItems=_bookingsByDate[type][date]||[];
+      for(let i=0;i<dayItems.length;i++){
+        const item=dayItems[i];
+        if(item.key===editKey||item.b.bayIdx!==bayIdx) continue;
+        bookings.push({startIdx:item.startIdx,endIdx:item.endIdx});
+      }
     }
   }
 
@@ -3102,20 +3277,24 @@ document.getElementById('mSave').addEventListener('click',()=>{
   if(editKey && editKey !== nk){
     delete bookingsDB[type][editKey];
     bookingsDB[type][nk]=nd;
+    invalidateBookingsCache();
     if(window.fbMove) window.fbMove(type,editKey,nk,nd);
     document.getElementById('syncStatus').textContent='↑ 저장 중...';
     document.getElementById('syncStatus').style.color='#888';
   } else {
     bookingsDB[type][nk]=nd;
+    invalidateBookingsCache();
     saveToStorage(type,nk,nd);
   }
-  refreshTable(type); renderCal(type);
+  refreshTable(type);
+  if(document.getElementById(`cal_${type}`)?.classList.contains('open')) renderCal(type);
   document.getElementById('modalBg').classList.remove('open');
 });
 document.getElementById('mDelete').addEventListener('click',()=>{
   const {type,editKey}=modalState;
-  if(editKey){saveToStorage(type,editKey,null);delete bookingsDB[type][editKey];}
-  refreshTable(type); renderCal(type);
+  if(editKey){saveToStorage(type,editKey,null);delete bookingsDB[type][editKey];invalidateBookingsCache();}
+  refreshTable(type);
+  if(document.getElementById(`cal_${type}`)?.classList.contains('open')) renderCal(type);
   document.getElementById('modalBg').classList.remove('open');
 });
 document.getElementById('mCancel').addEventListener('click',()=>document.getElementById('modalBg').classList.remove('open'));
@@ -3194,26 +3373,11 @@ function setCheckboxGrades(grades){
 function dotC(d){ const n=daysSince(d); return n<=7?'dot-r':n<=30?'dot-m':'dot-o'; }
 
 function analyzeBookings(name){
-  const hist=[];
-  ['screen','park'].forEach(type=>{
-    Object.values(bookingsDB[type]).forEach(b=>{
-      const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-      if(names.includes(name)){
-        const dt=new Date(b.date);
-        hist.push({type,date:b.date,start:b.start,dow:dt.getDay()});
-      }
-    });
-  });
-  if(!hist.length) return null;
-  const sc=hist.filter(b=>b.type==='screen').length;
-  const pk=hist.filter(b=>b.type==='park').length;
-  const tot=hist.length;
-  const weCnt=hist.filter(b=>b.dow===0||b.dow===6).length;
-  const wdCnt=tot-weCnt;
-  const tb={'오전(~12시)':0,'오후(12~17시)':0,'저녁(17~20시)':0,'야간(20시~)':0};
-  hist.forEach(b=>{const h=parseInt(b.start.split(':')[0]);if(h<12)tb['오전(~12시)']++;else if(h<17)tb['오후(12~17시)']++;else if(h<20)tb['저녁(17~20시)']++;else tb['야간(20시~)']++;});
-  const topTime=Object.entries(tb).sort((a,b)=>b[1]-a[1])[0];
-  return {sc,pk,tot,weCnt,wdCnt,tb,topTime};
+  if(!name) return null;
+  ensureBookingsCache();
+  const st=_memberStatsCache.get(name);
+  if(!st||!st.tot) return null;
+  return {sc:st.sc,pk:st.pk,tot:st.tot,weCnt:st.weCnt,wdCnt:st.wdCnt,tb:st.tb,topTime:st.topTime};
 }
 
 function analysisTags(name){
@@ -3248,25 +3412,26 @@ function analysisBoxHTML(name){
 
 function getMemberVisits(name){
   if(!name) return 0;
-  let cnt=0;
-  ['screen','park'].forEach(type=>{
-    Object.values(bookingsDB[type]).forEach(b=>{
-      const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-      if(names.includes(name)) cnt+=parseInt(b.games||1);
-    });
-  });
-  return cnt;
+  ensureBookingsCache();
+  const st=_memberStatsCache.get(name);
+  return st ? st.visits : 0;
 }
 function getLastVisit(name){
   if(!name) return '';
-  let last='';
-  ['screen','park'].forEach(type=>{
-    Object.values(bookingsDB[type]).forEach(b=>{
-      const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-      if(names.includes(name) && b.date>last) last=b.date;
-    });
-  });
-  return last;
+  ensureBookingsCache();
+  const st=_memberStatsCache.get(name);
+  return st ? st.lastDate : '';
+}
+
+let _filterMembersTimer = null;
+function debouncedFilterMembers(){
+  clearTimeout(_filterMembersTimer);
+  _filterMembersTimer = setTimeout(filterMembers, 120);
+}
+let _calcStatsTimer = null;
+function debouncedCalcStats(){
+  clearTimeout(_calcStatsTimer);
+  _calcStatsTimer = setTimeout(calcStats, 120);
 }
 
 function matchWildcard(pattern, str){
@@ -3302,8 +3467,8 @@ function filterMembers(){
   else list.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
 
   const tbody=document.getElementById('memberBody');
-  tbody.innerHTML='';
   if(!list.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted);">등록된 회원이 없습니다</td></tr>';return;}
+  const frag=document.createDocumentFragment();
   list.forEach(m=>{
     const d=daysSince(m._last);
     const ls=d===0?'오늘':d===1?'어제':`${d}일 전`;
@@ -3322,8 +3487,9 @@ function filterMembers(){
     tr.addEventListener('mouseenter',e=>showTip(e,m));
     tr.addEventListener('mousemove',moveTip);
     tr.addEventListener('mouseleave',hideTip);
-    tbody.appendChild(tr);
+    frag.appendChild(tr);
   });
+  tbody.replaceChildren(frag);
 }
 
 function showTip(e,m){
@@ -3533,13 +3699,17 @@ function saveMember(){
     saveCompanions(id);
     if(window.fbSaveMember) window.fbSaveMember(id,newMember);
   }
+  invalidateMembersCache();
   closeMemberModal(); filterMembers();
-  BOARDS.forEach(cfg=>refreshTable(cfg.type));
+  refreshTable('screen', true);
+  refreshTable('park', true);
+  refreshDailySummary();
 }
 function deleteMember(){
   if(!confirm('정말 삭제하시겠습니까?')) return;
   if(window.fbDeleteMember) window.fbDeleteMember(editingMemberId);
   delete membersDB[editingMemberId];
+  invalidateMembersCache();
   closeMemberModal(); filterMembers();
 }
 
@@ -3608,48 +3778,48 @@ function calcStats(){
   const gradeAll=!gradeAllEl||gradeAllEl.checked;
   const selectedGrades=Array.from(document.querySelectorAll('.gradeChk')).filter(c=>c.checked).map(c=>c.value);
 
+  ensureBookingsCache();
+  ensureMembersCache();
   const nameVisits={};
-  ['screen','park'].forEach(type=>{
-    Object.values(bookingsDB[type]).forEach(b=>{
-      if(b.date>=from&&b.date<=to){
-        const games=parseInt(b.games)||1;
-        const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-        const h=parseInt((b.start||'09:00').split(':')[0]);
+  let totGames=0;
+  for(const type of ['screen','park']){
+    const byDate=_bookingsByDate[type];
+    for(const date in byDate){
+      if(date<from||date>to) continue;
+      const dow=getDowCached(date);
+      const hMap=getHolidayMap(parseInt(date.slice(0,4),10));
+      const isWeekend=(dow===0||dow===6||!!hMap[date]);
+      const dayItems=byDate[date];
+      for(let i=0;i<dayItems.length;i++){
+        const b=dayItems[i].b;
+        const games=parseInt(b.games,10)||1;
+        const rawName=(b.name||'').trim();
+        const names=rawName?rawName.split(/\s+/):[];
+        const peopleCount=names.length>0?names.length:(parseInt(b.people,10)||1);
+        totGames+=peopleCount*games;
+        const h=parseInt((b.start||'09:00').slice(0,2),10);
         const tBucket=h<12?'09~12':h<15?'12~15':h<18?'15~18':'18~22';
-        const dow=new Date(b.date).getDay();
-        const hMap=getHolidayMap(new Date(b.date).getFullYear());
-        const isWeekend=(dow===0||dow===6||!!hMap[b.date]);
-        names.forEach(name=>{
+        for(let ni=0;ni<names.length;ni++){
+          const name=names[ni];
           if(!nameVisits[name]) nameVisits[name]={
             visits:0,games:0,gamesScreen:0,gamesPark:0,
             types:{screen:0,park:0},dates:[],
             times:{'09~12':0,'12~15':0,'15~18':0,'18~22':0},weekday:0,weekend:0
           };
-          nameVisits[name].visits+=games;
-          nameVisits[name].games+=games;
-          if(type==='screen') nameVisits[name].gamesScreen+=games;
-          else                nameVisits[name].gamesPark+=games;
-          nameVisits[name].types[type]++;
-          nameVisits[name].dates.push(b.date);
-          nameVisits[name].times[tBucket]++;
-          if(isWeekend) nameVisits[name].weekend++;
-          else nameVisits[name].weekday++;
-        });
+          const nv=nameVisits[name];
+          nv.visits+=games;
+          nv.games+=games;
+          if(type==='screen') nv.gamesScreen+=games;
+          else                nv.gamesPark+=games;
+          nv.types[type]++;
+          nv.dates.push(date);
+          nv.times[tBucket]++;
+          if(isWeekend) nv.weekend++;
+          else nv.weekday++;
+        }
       }
-    });
-  });
-
-  let totGames=0;
-  ['screen','park'].forEach(type=>{
-    Object.values(bookingsDB[type]).forEach(b=>{
-      if(b.date>=from&&b.date<=to){
-        const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-        const peopleCount=names.length>0?names.length:(parseInt(b.people)||1);
-        const games=parseInt(b.games)||1;
-        totGames+=peopleCount*games;
-      }
-    });
-  });
+    }
+  }
   const today14=toDateStr(new Date());
   const d14=new Date(); d14.setDate(d14.getDate()-14);
   const date14=toDateStr(d14);
@@ -3681,7 +3851,7 @@ function calcStats(){
 
   if(!gradeAll&&selectedGrades.length){
     filtered=filtered.filter(([name])=>{
-      const m=Object.values(membersDB).find(x=>x.name===name);
+      const m=findMemberByName(name);
       const grades=m?(Array.isArray(m.grades)?m.grades:(m.grade?[m.grade]:[])):[];
       if(grades.length===0) return selectedGrades.includes('__unknown__');
       return grades.some(g=>selectedGrades.includes(g));
@@ -3724,7 +3894,7 @@ function calcStats(){
   document.getElementById('rankBody').innerHTML=filtered.length===0
     ?`<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted);">조건에 맞는 방문자가 없습니다</td></tr>`
     :filtered.map(([name,v],i)=>{
-      const m=Object.values(membersDB).find(x=>x.name===name);
+      const m=findMemberByName(name);
       const grades=m?(Array.isArray(m.grades)?m.grades:(m.grade?[m.grade]:[])):[];
       const gradeHtml=grades.length
         ?grades.map(g=>`<span class="badge ${gc(g)}">${g}</span>`).join(' ')
@@ -3752,7 +3922,7 @@ function exportStatsExcel(){
     if(tds.length<5) return;
     const name=tds[1]?.textContent?.trim();
     if(!name||name==='조건에 맞는 방문자가 없습니다') return;
-    const m=Object.values(membersDB).find(x=>x.name===name);
+    const m=findMemberByName(name);
     const scText=tds[2]?.textContent?.match(/(\d+)/)?.[1]||'0';
     const pkText=tds[3]?.textContent?.match(/(\d+)/)?.[1]||'0';
     rows.push({
@@ -4115,8 +4285,14 @@ function renderTodos(){
     document.getElementById('todoBulkCount').textContent=`${todoSelection.size}개 선택됨`;
   } else bar.style.display='none';
 
+  updateTodoBadge();
+}
+function updateTodoBadge(){
+  let cnt=0;
+  for(const id in todosDB){ if(todosDB[id] && !todosDB[id].done) cnt++; }
   const badge=document.getElementById('todoBadge');
-  if(active.length){badge.style.display='inline-block';badge.textContent=active.length;}
+  if(!badge) return;
+  if(cnt){badge.style.display='inline-block';badge.textContent=cnt;}
   else badge.style.display='none';
 }
 
@@ -4186,24 +4362,34 @@ function getStaffColor(name){
   return STAFF_COLORS[idx%STAFF_COLORS.length];
 }
 
+const holidaysPromises={};
+const holidayMapCache={};
 async function fetchHolidays(year){
   if(holidaysCache[year]) return holidaysCache[year];
-  try {
-    const res=await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/KR`);
-    if(!res.ok) throw new Error('API 응답 오류');
-    const data=await res.json();
-    holidaysCache[year]=data.map(h=>({date:h.date, name:h.localName||h.name}));
+  if(holidaysPromises[year]) return holidaysPromises[year];
+  holidaysPromises[year]=(async()=>{
+    try {
+      const res=await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/KR`);
+      if(!res.ok) throw new Error('API 응답 오류');
+      const data=await res.json();
+      holidaysCache[year]=data.map(h=>({date:h.date, name:h.localName||h.name}));
+    } catch(e) {
+      console.warn('공휴일 API 실패:', e);
+      holidaysCache[year]=[];
+    } finally {
+      delete holidayMapCache[year];
+      delete holidaysPromises[year];
+    }
     return holidaysCache[year];
-  } catch(e) {
-    console.warn('공휴일 API 실패:', e);
-    holidaysCache[year]=[];
-    return [];
-  }
+  })();
+  return holidaysPromises[year];
 }
 function getHolidayMap(year){
+  if(holidayMapCache[year]) return holidayMapCache[year];
   const arr=holidaysCache[year]||[];
   const map={};
-  arr.forEach(h=>{map[h.date]=h.name;});
+  for(let i=0;i<arr.length;i++) map[arr[i].date]=arr[i].name;
+  if(holidaysCache[year]) holidayMapCache[year]=map;
   return map;
 }
 
@@ -4431,7 +4617,9 @@ function renderBigCalendar(){
   document.getElementById('scheduleMonthLabel').textContent=`${scheduleViewYear}년 ${scheduleViewMonth+1}월`;
 
   if(!holidaysCache[scheduleViewYear]){
-    fetchHolidays(scheduleViewYear).then(()=>renderBigCalendar());
+    fetchHolidays(scheduleViewYear).then(()=>{
+      if(document.getElementById('page-schedule')?.classList.contains('active')) renderBigCalendar();
+    });
   }
   const holidayMap=getHolidayMap(scheduleViewYear);
 
@@ -4561,7 +4749,7 @@ const today=toDateStr(new Date());
 document.getElementById('dateFrom').value=today;
 document.getElementById('dateTo').value=today;
 BOARDS.forEach(cfg=>buildBoard(cfg));
-BOARDS.forEach(cfg=>refreshTable(cfg.type));
+BOARDS.forEach(cfg=>updateNowLine(cfg.type));
 rebuildGlobalManagerSelect(getGlobalManager());
 initScheduleColors();
 
