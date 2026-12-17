@@ -1117,7 +1117,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=6615"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=7699"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -5536,12 +5536,12 @@ async function lvSendApplyPracticeTime(roomId, roomName) {
     : optVal;
 
   if (!optVal) {
-    alert('변경(추가)할 시간을 먼저 선택해 주세요.');
+    alert('증가 또는 감소할 시간을 먼저 선택해 주세요.');
     if (selEl) selEl.focus();
     return;
   }
 
-  if (!confirm(`${roomName}에 [${optLabel}] 시간 적용을 실행할까요?`)) return;
+  if (!confirm(`${roomName} 연습시간을 [${optLabel}] 적용할까요?`)) return;
 
   const payload = {
     id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -5554,6 +5554,7 @@ async function lvSendApplyPracticeTime(roomId, roomName) {
     createdAt: Date.now(),
   };
 
+  lvScreenExtendMap[roomId] = '';
   await lvRunScreenCommand(
     payload,
     `⏳ ${roomName} [${optLabel}] 적용 명령 전송 중...`,
@@ -5583,14 +5584,62 @@ async function lvSendStopPractice(roomId, roomName) {
   );
 }
 
+const LV_DEFAULT_PRACTICE_OPTIONS = [
+  { value: '60분 감소', label: '60분 감소' },
+  { value: '30분 감소', label: '30분 감소' },
+  { value: '20분 감소', label: '20분 감소' },
+  { value: '15분 감소', label: '15분 감소' },
+  { value: '10분 감소', label: '10분 감소' },
+  { value: '5분 감소', label: '5분 감소' },
+  { value: '5분 증가', label: '5분 증가' },
+  { value: '10분 증가', label: '10분 증가' },
+  { value: '15분 증가', label: '15분 증가' },
+  { value: '20분 증가', label: '20분 증가' },
+  { value: '30분 증가', label: '30분 증가' },
+  { value: '60분 증가', label: '60분 증가' },
+];
+
 function lvDetectScreenActive(lines, info) {
-  if (info && info.canStop) return true;
+  if (info && (info.canStop || info.canExtend)) return true;
   if (!lines || lines.length === 0) return false;
   const joined = lines.join(' ');
   const primary = lines[0] || '';
   const isPrimaryIdle = /FRIENDS\s*SCREEN|대기|미사용|꺼짐|오프라인|미연결|연결\s*안됨|빈\s*방|종료|OFF/i.test(primary);
   const hasActiveWord = /진행|이용\s*중|게임\s*중|플레이|라운드|스트로크|포썸|포볼|매치|대회|신페리오|스킨스|연습장|연습\s*중|드라이빙|현재홀|홀아웃|시작시간|예상시간|Hole|\d+\s*홀|남은\s*시간|남음|\d{1,2}:\d{2}/i.test(joined);
   return !isPrimaryIdle && hasActiveWord;
+}
+
+function lvIsScreenPracticeMode(lines, info) {
+  if (info && (info.canStop || info.canExtend)) return true;
+  if (!Array.isArray(lines) || lines.length === 0) return false;
+  const head = lines.slice(0, 3).join(' ');
+  return /연습장|연습\s*모드|연습\s*중|드라이빙|트레이닝/i.test(head);
+}
+
+function lvRenderPracticeSelectOptions(options, savedExt) {
+  const dec = [];
+  const inc = [];
+  const other = [];
+
+  for (const o of options) {
+    const lbl = String(o.label || o.value || '');
+    if (lbl.includes('감소')) dec.push(o);
+    else if (lbl.includes('증가')) inc.push(o);
+    else other.push(o);
+  }
+
+  const renderOpt = (o) =>
+    `<option value="${lvEsc(o.value)}" ${o.value === savedExt ? 'selected' : ''}>${lvEsc(o.label)}</option>`;
+
+  if (dec.length > 0 && inc.length > 0) {
+    return [
+      `<optgroup label="▼ 시간 감소">${dec.map(renderOpt).join('')}</optgroup>`,
+      `<optgroup label="▲ 시간 증가">${inc.map(renderOpt).join('')}</optgroup>`,
+      other.map(renderOpt).join(''),
+    ].join('');
+  }
+
+  return options.map(renderOpt).join('');
 }
 
 const LV_SCREEN_KV_LABELS = new Set([
@@ -5729,20 +5778,27 @@ function lvRenderScreenBody(lines, isRunning) {
     </div>`;
 }
 
-function lvRenderScreenControls(room, info, isRunning) {
-  // 1. 연습장 모드: 시간선택/적용 + ⏻ 종료 버튼 표시
-  if (info.canStop) {
-    const extOpts = Array.isArray(info.extendOptions) ? info.extendOptions : [];
+function lvRenderScreenControls(room, info, isRunning, lines, relayVersion) {
+  const isPractice = lvIsScreenPracticeMode(lines, info);
+
+  // 1. 연습장 모드: 시간선택(감소/증가) + 적용 + ⏻ 종료 버튼 표시
+  if (isPractice) {
+    const rawOpts = Array.isArray(info.extendOptions) && info.extendOptions.length > 0
+      ? info.extendOptions
+      : LV_DEFAULT_PRACTICE_OPTIONS;
     const savedExt = lvScreenExtendMap[room.id] || '';
-    const extendRow = (info.canExtend && extOpts.length > 0)
-      ? `<div class="lv-open-row">
+    const needRelayUpdate = !info.canStop && !info.canExtend && relayVersion !== '2.7';
+
+    return `
+      <div class="lv-ctrl">
+        <div class="lv-open-row">
           <select
             id="lv-ext-${lvEsc(room.id)}"
             class="lv-extend-select"
             onchange="lvOnExtendSelect('${room.id}', this)"
           >
             <option value="">시간선택</option>
-            ${extOpts.map(o => `<option value="${lvEsc(o.value)}" ${o.value === savedExt ? 'selected' : ''}>${lvEsc(o.label)}</option>`).join('')}
+            ${lvRenderPracticeSelectOptions(rawOpts, savedExt)}
           </select>
           <button
             type="button"
@@ -5750,18 +5806,14 @@ function lvRenderScreenControls(room, info, isRunning) {
             ${lvScreenCmdBusy ? 'disabled' : ''}
             onclick="lvSendApplyPracticeTime('${room.id}', '${lvEsc(room.name)}')"
           >적용</button>
-        </div>`
-      : '';
-
-    return `
-      <div class="lv-ctrl">
-        ${extendRow}
+        </div>
         <button
           type="button"
           class="lv-stop-btn"
           ${lvScreenCmdBusy ? 'disabled' : ''}
           onclick="lvSendStopPractice('${room.id}', '${lvEsc(room.name)}')"
         >⏻ 종료</button>
+        ${needRelayUpdate ? '<div class="lv-hint">⚠ 카운터 PC 템퍼몽키 v2.7 업데이트 필요</div>' : ''}
       </div>`;
   }
 
@@ -5972,7 +6024,7 @@ function lvRenderScreenData(data) {
         <div class="lv-card-body">
           ${lvRenderScreenBody(lines, isRunning)}
         </div>
-        ${lvRenderScreenControls(room, info, isRunning)}
+        ${lvRenderScreenControls(room, info, isRunning, lines, data.relayVersion || "")}
       </div>`;
   }).join('');
 }
