@@ -1117,7 +1117,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=7699"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=11284"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -5449,10 +5449,13 @@ function lvOnMinuteInput(roomId, el) {
 }
 
 function lvOnMinuteBlur() {
-  if (lvPendingScreenRender && lvLatestScreenData !== undefined) {
-    lvPendingScreenRender = false;
-    lvRenderScreenData(lvLatestScreenData);
-  }
+  setTimeout(() => {
+    if (lvScreenCmdBusy) return;
+    if (lvPendingScreenRender && lvLatestScreenData !== undefined) {
+      lvPendingScreenRender = false;
+      lvRenderScreenData(lvLatestScreenData);
+    }
+  }, 180);
 }
 
 function lvOnExtendSelect(roomId, el) {
@@ -5611,6 +5614,7 @@ function lvDetectScreenActive(lines, info) {
 
 function lvIsScreenPracticeMode(lines, info) {
   if (info && (info.canStop || info.canExtend)) return true;
+  if (info && info.canOpen && !info.canStop) return false;
   if (!Array.isArray(lines) || lines.length === 0) return false;
   const head = lines.slice(0, 3).join(' ');
   return /연습장|연습\s*모드|연습\s*중|드라이빙|트레이닝/i.test(head);
@@ -5787,7 +5791,7 @@ function lvRenderScreenControls(room, info, isRunning, lines, relayVersion) {
       ? info.extendOptions
       : LV_DEFAULT_PRACTICE_OPTIONS;
     const savedExt = lvScreenExtendMap[room.id] || '';
-    const needRelayUpdate = !info.canStop && !info.canExtend && relayVersion !== '2.7';
+    const needRelayUpdate = !info.canStop && !info.canExtend && (parseFloat(relayVersion) || 0) < 2.7;
 
     return `
       <div class="lv-ctrl">
