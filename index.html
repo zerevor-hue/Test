@@ -772,17 +772,114 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 .lv-card.park .lv-pill.lobby { background: #e6ebe8; color: #2f4f3c; }
 .lv-card.park .lv-pill.on { background: #c8edcc; color: #1a4d22; }
 
-/* 스크린 현황 텍스트 */
-.lv-screen-lines { display: flex; flex-direction: column; gap: 4px; margin-top: 1px; }
-.lv-screen-main {
-  font-size: 13.5px;
+/* 스크린 현황 (프렌즈스크린 원본 스타일 컴팩트 카드) */
+.lv-sc-idle {
+  width: 100%;
+  flex: 1;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #f6f7f9;
+  border: 1px solid rgba(0,0,0,0.06);
+  border-radius: 8px;
+  padding: 12px 8px;
+}
+.lv-sc-idle-logo {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #b8c0cc;
+}
+.lv-sc-idle-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.lv-sc-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+.lv-sc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.lv-sc-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.lv-sc-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #edf5ff;
+  color: #1a4a6e;
+  line-height: 1.35;
+}
+.lv-sc-tag.mode {
+  background: var(--accent-screen);
+  color: #fff;
+}
+.lv-sc-course {
+  font-size: 13px;
   font-weight: 800;
   color: var(--text);
-  line-height: 1.3;
-  word-break: keep-all;
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid rgba(37,99,168,0.12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.lv-card.screen.active .lv-screen-main { color: var(--accent-screen); }
-.lv-screen-sub {
+.lv-sc-kv {
+  display: flex;
+  flex-direction: column;
+  background: #f7faff;
+  border: 0.5px solid rgba(37,99,168,0.12);
+  border-radius: 7px;
+  padding: 3px 8px;
+}
+.lv-sc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 0.5px dashed rgba(0,0,0,0.08);
+  font-size: 11px;
+  line-height: 1.3;
+}
+.lv-sc-row:last-child { border-bottom: none; }
+.lv-sc-k {
+  color: var(--muted);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lv-sc-v {
+  color: var(--text);
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-sc-v.accent-hole { color: var(--accent-screen); font-weight: 800; }
+.lv-sc-v.accent-time { color: #c0392b; font-weight: 800; }
+.lv-sc-extra {
   font-size: 11px;
   font-weight: 600;
   color: #555;
@@ -790,7 +887,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
   border: 0.5px solid rgba(37,99,168,0.1);
   padding: 3px 6px;
   border-radius: 5px;
-  line-height: 1.35;
+  text-align: center;
   word-break: keep-all;
 }
 
@@ -936,8 +1033,16 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
   .lv-card-id { font-size: 9px; max-width: 66px; }
   .lv-card-body { padding: 7px 6px; gap: 4px; }
   .lv-pill { padding: 1.5px 7px; font-size: 9.5px; }
-  .lv-screen-main { font-size: 12.5px; }
-  .lv-screen-sub { font-size: 10px; padding: 2.5px 5px; }
+  .lv-sc-idle { min-height: 76px; padding: 8px 6px; gap: 4px; }
+  .lv-sc-idle-logo { font-size: 11px; }
+  .lv-sc-idle-sub { font-size: 9.5px; }
+  .lv-sc-wrap { gap: 4px; }
+  .lv-sc-tags { gap: 3px; }
+  .lv-sc-tag { padding: 1.5px 5px; font-size: 9.5px; }
+  .lv-sc-course { font-size: 11.5px; padding: 1px 1px 3px; }
+  .lv-sc-kv { padding: 2px 6px; border-radius: 6px; }
+  .lv-sc-row { padding: 2.2px 0; font-size: 9.8px; gap: 4px; }
+  .lv-sc-extra { font-size: 9.5px; padding: 2px 4px; }
   .lv-park-timer { font-size: 16.5px; }
   .lv-park-expected { padding: 3.5px 5px; }
   .lv-park-expected-lbl { font-size: 8.5px; }
@@ -960,7 +1065,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=3028"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=4954"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -5024,8 +5129,139 @@ function lvDetectScreenActive(lines) {
   const joined = lines.join(' ');
   const primary = lines[0] || '';
   const isPrimaryIdle = /FRIENDS\s*SCREEN|대기|미사용|꺼짐|오프라인|미연결|연결\s*안됨|빈\s*방|종료|OFF/i.test(primary);
-  const hasActiveWord = /진행|이용\s*중|게임\s*중|플레이|라운드|스트로크|포썸|매치|연습\s*중|\d+\s*홀|남은\s*시간|남음|\d{1,2}:\d{2}/.test(joined);
+  const hasActiveWord = /진행|이용\s*중|게임\s*중|플레이|라운드|스트로크|포썸|포볼|매치|대회|신페리오|스킨스|연습장|연습\s*중|드라이빙|현재홀|홀아웃|시작시간|예상시간|Hole|\d+\s*홀|남은\s*시간|남음|\d{1,2}:\d{2}/i.test(joined);
   return !isPrimaryIdle && hasActiveWord;
+}
+
+const LV_SCREEN_KV_LABELS = new Set([
+  '아웃코스', '인코스', '코스', '현재홀', '시작시간', '예상시간', '종료시간',
+  '종료예상', '홀아웃', '남은시간', '잔여시간', '경과시간', '진행시간', '연습시간',
+  '잔여타수', '남은타수', '인원', '홀', '모드', '게임모드', '코스명',
+]);
+
+function lvParseScreenCard(lines) {
+  const modeKeywords = /^(스트로크|포썸|포볼|매치|매치플레이|대회|신페리오|스킨스|니어핀|롱기스트|챌린지|연습장|연습모드|연습\s*중|드라이빙레인지|트레이닝|라운드|멀티플레이)$/i;
+  let mode = '';
+  let holes = '';
+  let players = '';
+  let course = '';
+  const kvMap = new Map();
+  const extra = [];
+
+  const cleanLines = (Array.isArray(lines) ? lines : [])
+    .map(l => String(l || '').trim())
+    .filter(Boolean);
+
+  for (let i = 0; i < cleanLines.length; i++) {
+    const line = cleanLines[i];
+    const norm = line.replace(/\s+/g, '');
+
+    // 1. "라벨 : 값" 또는 "라벨 값" 한 줄 형태
+    const inlineMatch = line.match(/^(아웃\s*코스|인\s*코스|현재\s*홀|시작\s*시간|예상\s*시간|종료\s*시간|홀\s*아웃|남은\s*시간|잔여\s*시간|경과\s*시간|연습\s*시간)\s*[:：]?\s+(.+)$/);
+    if (inlineMatch) {
+      const k = inlineMatch[1].replace(/\s+/g, '');
+      const v = inlineMatch[2].trim();
+      if (v) {
+        kvMap.set(k, v);
+        continue;
+      }
+    }
+
+    // 2. 라벨 줄 + 다음 값 줄 쌍
+    if (LV_SCREEN_KV_LABELS.has(norm)) {
+      const nextLine = cleanLines[i + 1];
+      const nextNorm = nextLine ? nextLine.replace(/\s+/g, '') : '';
+      if (nextLine && !LV_SCREEN_KV_LABELS.has(nextNorm)) {
+        kvMap.set(norm, nextLine);
+        i++;
+        continue;
+      }
+    }
+
+    // 3. 상단 메타 정보 (모드 / 홀 / 인원 / 코스명)
+    if (!holes && /^\d+\s*홀$/.test(norm)) {
+      holes = norm;
+      continue;
+    }
+    if (!players && /^\d+\s*명$/.test(norm)) {
+      players = norm;
+      continue;
+    }
+    if (!mode && (modeKeywords.test(line) || (i === 0 && line.length <= 12 && !/\d{1,2}:\d{2}/.test(line)))) {
+      mode = line;
+      continue;
+    }
+    if (!course && !/\d{1,2}:\d{2}/.test(line) && kvMap.size === 0) {
+      course = line;
+      continue;
+    }
+
+    extra.push(line);
+  }
+
+  // 표시용 KV 행 구성 (아웃코스 + 인코스는 한 줄 '코스: 아웃 / 인'으로 컴팩트 병합)
+  const rows = [];
+  const outC = kvMap.get('아웃코스');
+  const inC = kvMap.get('인코스');
+  if (outC && inC) {
+    rows.push({ k: '코스', v: `${outC} / ${inC}`, cls: '' });
+  } else if (outC) {
+    rows.push({ k: '아웃코스', v: outC, cls: '' });
+  } else if (inC) {
+    rows.push({ k: '인코스', v: inC, cls: '' });
+  }
+
+  for (const [k, v] of kvMap.entries()) {
+    if (k === '아웃코스' || k === '인코스') continue;
+    let cls = '';
+    if (k === '현재홀') cls = 'accent-hole';
+    else if (k === '홀아웃' || k === '남은시간' || k === '잔여시간') cls = 'accent-time';
+    rows.push({ k, v, cls });
+  }
+
+  return { mode, holes, players, course, rows, extra };
+}
+
+function lvRenderScreenBody(lines, isRunning) {
+  if (!isRunning) {
+    const idleText = (lines && lines[0]) || 'FRIENDS SCREEN';
+    const isLogo = /FRIENDS\s*SCREEN/i.test(idleText);
+    return `
+      <div class="lv-sc-idle">
+        <span class="lv-pill">대기</span>
+        <div class="lv-sc-idle-logo">${isLogo ? 'FRIENDS SCREEN' : lvEsc(idleText)}</div>
+        ${!isLogo && lines.length > 1 ? `<div class="lv-sc-idle-sub">${lvEsc(lines.slice(1).join(' · '))}</div>` : ''}
+      </div>`;
+  }
+
+  const parsed = lvParseScreenCard(lines);
+  const tagHtml = [
+    parsed.mode ? `<span class="lv-sc-tag mode">${lvEsc(parsed.mode)}</span>` : '<span class="lv-sc-tag mode">이용 중</span>',
+    parsed.holes ? `<span class="lv-sc-tag">${lvEsc(parsed.holes)}</span>` : '',
+    parsed.players ? `<span class="lv-sc-tag">${lvEsc(parsed.players)}</span>` : '',
+  ].filter(Boolean).join('');
+
+  const kvHtml = parsed.rows.length > 0
+    ? `<div class="lv-sc-kv">${parsed.rows.map(r => `
+        <div class="lv-sc-row">
+          <span class="lv-sc-k">${lvEsc(r.k)}</span>
+          <span class="lv-sc-v ${r.cls}">${lvEsc(r.v)}</span>
+        </div>`).join('')}</div>`
+    : '';
+
+  const extraHtml = parsed.extra.length > 0
+    ? parsed.extra.map(x => `<div class="lv-sc-extra">${lvEsc(x)}</div>`).join('')
+    : '';
+
+  return `
+    <div class="lv-sc-wrap">
+      <div class="lv-sc-top">
+        <div class="lv-sc-tags">${tagHtml}</div>
+      </div>
+      ${parsed.course ? `<div class="lv-sc-course" title="${lvEsc(parsed.course)}">${lvEsc(parsed.course)}</div>` : ''}
+      ${kvHtml}
+      ${extraHtml}
+    </div>`;
 }
 
 /* ── 파크골프 제어 (티켓 최대 6회 제한) ── */
@@ -5200,9 +5436,8 @@ async function lvFetchScreen() {
 
       const lines = Array.isArray(info.lines) ? info.lines.filter(Boolean) : [];
       const isRunning = lvDetectScreenActive(lines);
-      const mainLine = lines[0] || '대기';
-      const subLines = lines.slice(1);
       const curMin = lvScreenMinMap[room.id] || info.defaultMin || 10;
+      const openDisabled = lvScreenCmdBusy || (isRunning && info.canOpen === false);
 
       return `
         <div class="lv-card screen ${isRunning ? 'active' : ''}">
@@ -5211,11 +5446,7 @@ async function lvFetchScreen() {
             <span class="lv-card-id">${lvEsc(room.id)}</span>
           </div>
           <div class="lv-card-body">
-            <span class="lv-pill ${isRunning ? 'on' : ''}">${isRunning ? '이용 중' : '대기'}</span>
-            <div class="lv-screen-lines">
-              <div class="lv-screen-main">${lvEsc(mainLine)}</div>
-              ${subLines.map(line => `<div class="lv-screen-sub">${lvEsc(line)}</div>`).join('')}
-            </div>
+            ${lvRenderScreenBody(lines, isRunning)}
           </div>
           <div class="lv-ctrl">
             <div class="lv-open-row">
@@ -5227,17 +5458,18 @@ async function lvFetchScreen() {
                 max="600"
                 step="10"
                 value="${lvEsc(curMin)}"
+                ${openDisabled ? 'disabled' : ''}
                 oninput="lvOnMinuteInput('${room.id}', this)"
               />
               <span class="lv-min-unit">분</span>
               <button
                 type="button"
                 class="lv-open-btn"
-                ${lvScreenCmdBusy ? 'disabled' : ''}
+                ${openDisabled ? 'disabled' : ''}
                 onclick="lvSendOpenPractice('${room.id}', '${lvEsc(room.name)}')"
-              >+ 타석오픈</button>
+              >${isRunning && info.canOpen === false ? '이용 중' : '+ 타석오픈'}</button>
             </div>
-            ${info.canOpen === false ? '<div class="lv-hint">⚠ 타석오픈 버튼 미감지</div>' : ''}
+            ${!isRunning && info.canOpen === false ? '<div class="lv-hint">⚠ 타석오픈 버튼 미감지</div>' : ''}
           </div>
         </div>`;
     }).join('');
