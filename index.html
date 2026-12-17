@@ -833,6 +833,10 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
   background: var(--accent-screen);
   color: #fff;
 }
+.lv-sc-tag.practice {
+  background: #c46b3b;
+  color: #fff;
+}
 .lv-sc-course {
   font-size: 13px;
   font-weight: 800;
@@ -969,8 +973,53 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 .lv-open-btn:hover { background: #1d4f8a; }
 .lv-ticket-btn { background: var(--accent-park); }
 .lv-ticket-btn:hover { background: #145e38; }
+.lv-extend-select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 0.5px solid var(--border-md);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.lv-apply-btn {
+  padding: 6px 10px;
+  border: 0.5px solid var(--border-md);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.lv-apply-btn:hover { background: #edf5ff; border-color: var(--accent-screen); color: var(--accent-screen); }
+.lv-stop-btn {
+  width: 100%;
+  padding: 6.5px 8px;
+  border: 1px solid #f0b4b4;
+  border-radius: 6px;
+  background: #fff5f5;
+  color: #c0392b;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.lv-stop-btn:hover { background: #ffe0e0; border-color: #e03131; }
 .lv-open-btn:disabled,
 .lv-ticket-btn:disabled,
+.lv-apply-btn:disabled,
+.lv-stop-btn:disabled,
 .lv-act-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .lv-act-row {
@@ -1056,6 +1105,9 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
   .lv-min-unit { font-size: 10.5px; }
   .lv-ticket-select { width: 52px; padding: 4px 2px; font-size: 12px !important; }
   .lv-open-btn, .lv-ticket-btn { padding: 5px 4px; font-size: 10.5px; letter-spacing: -0.3px; }
+  .lv-extend-select { padding: 4px 2px; font-size: 11.5px !important; }
+  .lv-apply-btn { padding: 5px 7px; font-size: 10.5px; }
+  .lv-stop-btn { padding: 5.5px 6px; font-size: 10.5px; }
   .lv-act-row { gap: 3px; }
   .lv-act-btn { padding: 5px 1px; font-size: 9.5px; letter-spacing: -0.6px; }
   .lv-banner { font-size: 11px; padding: 7px 9px; margin-bottom: 7px; }
@@ -1065,7 +1117,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=4954"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=6615"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -1380,7 +1432,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
   <div class="page-header">
     <span class="page-title">실시간 타석 현황 <span id="lv-last-updated" style="font-size:11px;font-weight:500;color:#888;margin-left:6px;">대기 중...</span></span>
     <div style="display:flex;gap:6px;">
-      <button onclick="lvRefreshAll()" style="padding:6px 12px;font-size:12px;font-weight:700;background:#fff;border:0.5px solid var(--border-md);border-radius:6px;cursor:pointer;font-family:inherit;">🔄 새로고침</button>
+      <button onclick="lvRefreshAll(true)" style="padding:6px 12px;font-size:12px;font-weight:700;background:#fff;border:0.5px solid var(--border-md);border-radius:6px;cursor:pointer;font-family:inherit;">🔄 새로고침</button>
     </div>
   </div>
 
@@ -1569,7 +1621,7 @@ const firebaseConfig = {
 const fbApp = initializeApp(firebaseConfig);
 const db = getDatabase(fbApp);
 window._fbDb = db;
-window._fbRefs = { ref, set, remove, update };
+window._fbRefs = { ref, set, remove, update, onValue };
 
 // ── Pending Writes 추적 ──
 window.pendingWrites = { screen: {}, park: {} };
@@ -1714,6 +1766,15 @@ window.cleanupZombies = async function() {
           palette: val.palette||null,
         };
         if(val.dimmed===true) cleanData.dimmed=true;
+        if(val.memberIds && typeof val.memberIds==='object'){
+          const nameCnt=cleanData.name.split(/\s+/).filter(Boolean).length;
+          const cleanedIds=[];
+          for(let i=0;i<nameCnt;i++){
+            const v=val.memberIds[i] ?? val.memberIds[String(i)] ?? '';
+            cleanedIds.push(typeof v==='string'?v:'');
+          }
+          if(cleanedIds.some(Boolean)) cleanData.memberIds=cleanedIds;
+        }
 
         const properKey=`${cleanData.date}__${cleanData.bayIdx}__${cleanData.start}`;
         const properFbKey=properKey.replace(/\./g,'_').replace(/__/g,'--');
@@ -1929,6 +1990,11 @@ onValue(ref(db, 'staffColors'), snapshot => {
     if (bar && bar.style.display !== 'none') renderWorkStaffPicks();
   }
 });
+
+// ── 실시간 타석 현황 WebSocket 구독 ──
+if (typeof window.lvInitRealtime === 'function') {
+  window.lvInitRealtime();
+}
 </script>
 
 <!-- 메인 스크립트 -->
@@ -1950,34 +2016,108 @@ const paletteIdx = { screen: 0, park: 0, blacklist: 0 };
 let _membersCacheDirty = true;
 let _blacklistSet = new Set();
 let _memberByName = new Map();
+let _membersByName = new Map();
+
+function normalizePhoneDigits(p) {
+  return String(p || '').replace(/\D/g, '');
+}
 
 function invalidateMembersCache() {
   _membersCacheDirty = true;
+  if (typeof invalidateBookingsCache === 'function') invalidateBookingsCache();
 }
 function ensureMembersCache() {
   if (!_membersCacheDirty) return;
   _membersCacheDirty = false;
   _blacklistSet = new Set();
   _memberByName = new Map();
+  _membersByName = new Map();
   for (const id in membersDB) {
     const m = membersDB[id];
     if (!m || !m.name) continue;
     if (m.blacklist === true) _blacklistSet.add(m.name);
     if (!_memberByName.has(m.name)) _memberByName.set(m.name, m);
+    let arr = _membersByName.get(m.name);
+    if (!arr) { arr = []; _membersByName.set(m.name, arr); }
+    arr.push(m);
   }
+}
+function getMembersByName(name) {
+  if (!name) return [];
+  ensureMembersCache();
+  return _membersByName.get(name) || [];
 }
 function findMemberByName(name) {
   if (!name) return null;
   ensureMembersCache();
   return _memberByName.get(name) || null;
 }
+function getBookingMemberIdAt(b, idx) {
+  if (!b || !b.memberIds) return '';
+  const v = b.memberIds[idx] ?? b.memberIds[String(idx)] ?? '';
+  return typeof v === 'string' ? v : '';
+}
+function resolveMemberForName(name, memberId, phone) {
+  if (!name) return { member: null, ambiguous: false, candidates: [] };
+  ensureMembersCache();
+  const candidates = _membersByName.get(name) || [];
+
+  if (memberId && membersDB[memberId] && membersDB[memberId].name === name) {
+    return { member: membersDB[memberId], ambiguous: false, candidates: candidates.length ? candidates : [membersDB[memberId]] };
+  }
+  if (candidates.length === 0) {
+    return { member: null, ambiguous: false, candidates: [] };
+  }
+  if (candidates.length === 1) {
+    return { member: candidates[0], ambiguous: false, candidates };
+  }
+
+  // 동명이인(2명 이상): 연락처로 매칭 시도
+  const bDigits = normalizePhoneDigits(phone);
+  if (bDigits.length >= 4) {
+    const exact = candidates.filter(m => normalizePhoneDigits(m.phone) === bDigits);
+    if (exact.length === 1) {
+      return { member: exact[0], ambiguous: false, candidates };
+    }
+    const partial = candidates.filter(m => {
+      const md = normalizePhoneDigits(m.phone);
+      return md.length >= 4 && (md.endsWith(bDigits) || bDigits.endsWith(md));
+    });
+    if (partial.length === 1) {
+      return { member: partial[0], ambiguous: false, candidates };
+    }
+  }
+
+  return { member: null, ambiguous: true, candidates };
+}
+function resolveBookingMember(b, name, idx) {
+  const mid = getBookingMemberIdAt(b, idx);
+  return resolveMemberForName(name, mid, b ? b.phone : '');
+}
 function isBlacklisted(name) {
   if (!name) return false;
   ensureMembersCache();
   return _blacklistSet.has(name);
 }
-function nextPalette(type, name) {
-  if (name && isBlacklisted(name)) {
+function isBookingMemberBlacklisted(b, name, idx) {
+  const res = resolveBookingMember(b, name, idx);
+  return Boolean(res.member && res.member.blacklist === true);
+}
+function isBookingBlacklisted(b) {
+  if (!b || !b.name) return false;
+  const names = b.name.trim().split(/\s+/).filter(Boolean);
+  for (let i = 0; i < names.length; i++) {
+    if (isBookingMemberBlacklisted(b, names[i], i)) return true;
+  }
+  return false;
+}
+function isBlacklistPalette(p) {
+  if (!p || !p.bg) return false;
+  return PALETTE_BLACKLIST.some(x => x.bg === p.bg);
+}
+function nextPalette(type, nameOrFlag) {
+  const useBl = nameOrFlag === true || (typeof nameOrFlag === 'string' && nameOrFlag && isBlacklisted(nameOrFlag));
+  if (useBl) {
     const p = PALETTE_BLACKLIST[paletteIdx.blacklist % PALETTE_BLACKLIST.length];
     paletteIdx.blacklist++;
     return p;
@@ -2053,6 +2193,7 @@ let _bookingsCacheDirty = true;
 let _bookingsByDate = { screen: Object.create(null), park: Object.create(null) };
 let _bookingDatesSet = { screen: new Set(), park: new Set() };
 let _memberStatsCache = new Map();
+let _memberStatsByIdCache = new Map();
 const _dowCache = Object.create(null);
 
 function getDowCached(dateStr) {
@@ -2068,12 +2209,54 @@ function invalidateBookingsCache() {
   _bookingsCacheDirty = true;
 }
 
+function _addBookingStat(map, key, type, date, games, isWe, tbKey) {
+  let st = map.get(key);
+  if (!st) {
+    st = {
+      visits: 0,
+      lastDate: '',
+      sc: 0,
+      pk: 0,
+      tot: 0,
+      weCnt: 0,
+      wdCnt: 0,
+      tb: { '오전(~12시)': 0, '오후(12~17시)': 0, '저녁(17~20시)': 0, '야간(20시~)': 0 },
+      topTime: null,
+    };
+    map.set(key, st);
+  }
+  st.visits += games;
+  if (date > st.lastDate) st.lastDate = date;
+  if (type === 'screen') st.sc++;
+  else st.pk++;
+  st.tot++;
+  if (isWe) st.weCnt++;
+  else st.wdCnt++;
+  st.tb[tbKey]++;
+}
+
+function _finalizeStatTopTime(map) {
+  for (const st of map.values()) {
+    let bestKey = '오전(~12시)';
+    let bestVal = -1;
+    for (const k in st.tb) {
+      if (st.tb[k] > bestVal) {
+        bestVal = st.tb[k];
+        bestKey = k;
+      }
+    }
+    st.topTime = [bestKey, bestVal];
+  }
+}
+
 function ensureBookingsCache() {
   if (!_bookingsCacheDirty) return;
   _bookingsCacheDirty = false;
+  ensureMembersCache();
   const byDate = { screen: Object.create(null), park: Object.create(null) };
   const datesSet = { screen: new Set(), park: new Set() };
-  const stats = new Map();
+  const statsByName = new Map();
+  const statsById = new Map();
 
   for (const type of ['screen', 'park']) {
     const dbMap = bookingsDB[type];
@@ -2102,48 +2285,22 @@ function ensureBookingsCache() {
       for (let ni = 0; ni < names.length; ni++) {
         const nm = names[ni];
         if (!nm) continue;
-        let st = stats.get(nm);
-        if (!st) {
-          st = {
-            visits: 0,
-            lastDate: '',
-            sc: 0,
-            pk: 0,
-            tot: 0,
-            weCnt: 0,
-            wdCnt: 0,
-            tb: { '오전(~12시)': 0, '오후(12~17시)': 0, '저녁(17~20시)': 0, '야간(20시~)': 0 },
-            topTime: null,
-          };
-          stats.set(nm, st);
+        _addBookingStat(statsByName, nm, type, b.date, games, isWe, tbKey);
+        const resolved = resolveBookingMember(b, nm, ni);
+        if (resolved.member && resolved.member.id) {
+          _addBookingStat(statsById, resolved.member.id, type, b.date, games, isWe, tbKey);
         }
-        st.visits += games;
-        if (b.date > st.lastDate) st.lastDate = b.date;
-        if (type === 'screen') st.sc++;
-        else st.pk++;
-        st.tot++;
-        if (isWe) st.weCnt++;
-        else st.wdCnt++;
-        st.tb[tbKey]++;
       }
     }
   }
 
-  for (const st of stats.values()) {
-    let bestKey = '오전(~12시)';
-    let bestVal = -1;
-    for (const k in st.tb) {
-      if (st.tb[k] > bestVal) {
-        bestVal = st.tb[k];
-        bestKey = k;
-      }
-    }
-    st.topTime = [bestKey, bestVal];
-  }
+  _finalizeStatTopTime(statsByName);
+  _finalizeStatTopTime(statsById);
 
   _bookingsByDate = byDate;
   _bookingDatesSet = datesSet;
-  _memberStatsCache = stats;
+  _memberStatsCache = statsByName;
+  _memberStatsByIdCache = statsById;
 }
 
 function getAt(type,date,bayIdx,time){
@@ -2460,17 +2617,27 @@ function showTipForBooking(e,b){
   if(b.note) html+=`<div style="font-size:11px;opacity:0.75;margin-bottom:6px;">📝 ${b.note}</div>`;
 
   names.forEach((name,i)=>{
-    const m=findMemberByName(name);
+    const res=resolveBookingMember(b,name,i);
+    const m=res.member;
     const border=i>0?'border-top:1px solid rgba(255,255,255,0.15);padding-top:6px;margin-top:6px;':'';
     html+=`<div style="${border}">`;
-    if(!m){
-      html+=`<div style="font-weight:800;">${name} <span style="font-size:10px;opacity:0.6;">· 비등록</span></div>`;
+    if(!m && res.ambiguous){
+      html+=`<div style="font-weight:800;color:#ffd43b;">${escapeHtml(name)} <span style="font-size:10px;opacity:0.85;">· 동명이인 ${res.candidates.length}명</span></div>`;
+      html+=`<div style="font-size:10px;opacity:0.7;margin-bottom:3px;">예약 수정에서 회원을 선택하면 구분됩니다</div>`;
+      res.candidates.forEach(c=>{
+        const cBl=c.blacklist===true;
+        const cInfo=[c.phone?`📞${c.phone}`:'',c.car?`🚗${c.car}`:''].filter(Boolean).join(' · ')||'연락처 없음';
+        html+=`<div style="font-size:10.5px;opacity:0.88;${cBl?'color:#ff8a8a;':''}">• ${cBl?'⚠ ':''}${escapeHtml(cInfo)}</div>`;
+      });
+    } else if(!m){
+      html+=`<div style="font-weight:800;">${escapeHtml(name)} <span style="font-size:10px;opacity:0.6;">· 비등록</span></div>`;
+      if(i===0 && b.phone) html+=`<div style="font-size:11px;opacity:0.85;">📞 ${escapeHtml(b.phone)}</div>`;
     } else {
       const bl=m.blacklist===true;
-      html+=`<div style="font-weight:800;${bl?'color:#ff8a8a;':''}">${bl?'⚠ ':''}${m.name} ${gradesBadges(m)}</div>`;
-      if(m.phone) html+=`<div style="font-size:11px;opacity:0.85;">📞 ${m.phone}</div>`;
-      if(m.car) html+=`<div style="font-size:11px;opacity:0.85;">🚗 ${m.car}</div>`;
-      const visits=getMemberVisits(m.name);
+      html+=`<div style="font-weight:800;${bl?'color:#ff8a8a;':''}">${bl?'⚠ ':''}${escapeHtml(m.name)} ${gradesBadges(m)}</div>`;
+      if(m.phone) html+=`<div style="font-size:11px;opacity:0.85;">📞 ${escapeHtml(m.phone)}</div>`;
+      if(m.car) html+=`<div style="font-size:11px;opacity:0.85;">🚗 ${escapeHtml(m.car)}</div>`;
+      const visits=getMemberVisits(m);
       html+=`<div style="font-size:11px;opacity:0.85;">📊 총 예약 ${visits}회</div>`;
       const companionInfos=(m.companions||[]).map(cid=>{
         let cm=membersDB[cid];
@@ -2478,8 +2645,8 @@ function showTipForBooking(e,b){
         if(!cm) return null;
         return cm.car?`${cm.name} · 🚗${cm.car}`:cm.name;
       }).filter(Boolean);
-      if(companionInfos.length) html+=`<div style="font-size:11px;opacity:0.85;margin-top:3px;">👥 일행: ${companionInfos.join(' / ')}</div>`;
-      if(m.memos&&m.memos.length) html+=`<div style="font-size:11px;opacity:0.7;margin-top:2px;">💬 ${m.memos[m.memos.length-1].text}</div>`;
+      if(companionInfos.length) html+=`<div style="font-size:11px;opacity:0.85;margin-top:3px;">👥 일행: ${escapeHtml(companionInfos.join(' / '))}</div>`;
+      if(m.memos&&m.memos.length) html+=`<div style="font-size:11px;opacity:0.7;margin-top:2px;">💬 ${escapeHtml(m.memos[m.memos.length-1].text)}</div>`;
     }
     html+=`</div>`;
   });
@@ -2685,10 +2852,12 @@ function refreshTable(type, skipSummary = false){
       const found=dayGrid[bi][ti];
       if(found){
         const b=found.b;
-        const bl=isBlacklisted(b.name);
+        const bl=isBookingBlacklisted(b);
         const dimmed=b.dimmed===true;
+        const hasValidNormalPal=b.palette && !isBlacklistPalette(b.palette);
         const p=dimmed?{bg:'rgba(150,150,150,0.25)',text:'#999',border:'rgba(150,150,150,0.4)'}:
-                (b.palette&&!bl)?b.palette:nextPalette(type,b.name);
+                bl?(isBlacklistPalette(b.palette)?b.palette:nextPalette(type,true)):
+                (hasValidNormalPal?b.palette:nextPalette(type,false));
         if(bl) b.palette=p;
         td.dataset.occ='1';
         td.className='slot booked';
@@ -2701,8 +2870,8 @@ function refreshTable(type, skipSummary = false){
           td.style.overflow='visible'; td.style.position='relative'; td.style.zIndex='3';
           const memoLine=b.note?`<span class="slot-memo" style="color:${p.text}">📝 ${b.note}</span>`:'';
           const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-          const nameLines=names.map(n=>{
-            const nbl=isBlacklisted(n);
+          const nameLines=names.map((n,ni)=>{
+            const nbl=isBookingMemberBlacklisted(b,n,ni);
             return `<span class="slot-main" style="color:${nbl?'#c0392b':p.text};${nbl?'text-decoration:underline dotted;':''}">
               ${nbl?'⚠ ':''}${n}
             </span>`;
@@ -2903,14 +3072,11 @@ function renderSummaryCol(type,date,bayNames){
     }).join('');
   }
 
-  const blBookings=bookings.filter(b=>{
-    const names=(b.name||'').trim().split(/\s+/).filter(Boolean);
-    return names.some(n=>isBlacklisted(n));
-  });
+  const blBookings=bookings.filter(b=>isBookingBlacklisted(b));
   const warnEl=document.getElementById(prefix+'Warn');
   if(blBookings.length){
     const blNames=[...new Set(blBookings.flatMap(b=>
-      (b.name||'').trim().split(/\s+/).filter(n=>isBlacklisted(n))
+      (b.name||'').trim().split(/\s+/).filter((n,ni)=>isBookingMemberBlacklisted(b,n,ni))
     ))];
     warnEl.innerHTML=`<div class="ds-warn">⚠ 블랙리스트 방문: ${blNames.join(', ')} (${blBookings.length}건)</div>`;
   } else {
@@ -3091,6 +3257,7 @@ document.getElementById('mDate').addEventListener('change',onBayOrDateChange);
 let mAutoItems=[];
 let mAutoActiveIdx=-1;
 let mPhoneAutoFilled=false;
+let modalMemberIds=[];
 
 function formatPhoneInput(val){
   const nums=String(val||'').replace(/\D/g,'');
@@ -3112,30 +3279,53 @@ function hideMNameDropdown(){
   mAutoActiveIdx=-1;
 }
 
+function syncModalMemberIds(names, phoneVal){
+  const nextIds=[];
+  for(let i=0;i<names.length;i++){
+    const nm=names[i];
+    const prevId=modalMemberIds[i]||'';
+    if(prevId && membersDB[prevId] && membersDB[prevId].name===nm){
+      nextIds.push(prevId);
+    } else {
+      const res=resolveMemberForName(nm,'',i===0?phoneVal:'');
+      nextIds.push(res.member ? res.member.id : '');
+    }
+  }
+  modalMemberIds=nextIds;
+  return nextIds;
+}
+
 function updateMMemberNotice(){
   const box=document.getElementById('mMemberNotice');
   if(!box) return;
   const rawName=document.getElementById('mName').value.trim();
+  const phoneVal=document.getElementById('mPhone').value.trim();
   const names=rawName.split(/\s+/).filter(Boolean);
   if(!names.length){
     box.style.display='none';
     box.innerHTML='';
     return;
   }
-  const blNames=names.filter(n=>isBlacklisted(n));
-  if(blNames.length){
+
+  const resolvedList=names.map((nm,i)=>resolveMemberForName(nm,modalMemberIds[i]||'',phoneVal));
+  const blMembers=resolvedList.filter(r=>r.member && r.member.blacklist===true).map(r=>r.member);
+  if(blMembers.length){
+    const blLabels=blMembers.map(m=>m.phone?`${m.name}(${m.phone.slice(-4)})`:m.name);
     box.style.display='block';
     box.style.background='#fff5f5';
     box.style.border='1px solid #f5c6c6';
     box.style.color='#c0392b';
-    box.innerHTML=`⚠ 블랙리스트 회원 주의: <strong>${escapeHtml(blNames.join(', '))}</strong>`;
+    box.innerHTML=`⚠ 블랙리스트 회원 주의: <strong>${escapeHtml(blLabels.join(', '))}</strong>`;
     return;
   }
-  const firstMember=Object.values(membersDB).find(m=>m.name===names[0]);
+
+  const firstRes=resolvedList[0];
+  const firstMember=firstRes ? firstRes.member : null;
   if(firstMember){
     const grades=Array.isArray(firstMember.grades)?firstMember.grades:(firstMember.grade?[firstMember.grade]:[]);
     const infoParts=[];
     if(grades.length) infoParts.push(grades.join('·'));
+    if(firstMember.phone) infoParts.push('📞 '+firstMember.phone);
     if(firstMember.car) infoParts.push('🚗 '+firstMember.car);
     const lastMemo=(firstMember.memos&&firstMember.memos.length)?firstMember.memos[firstMember.memos.length-1].text:'';
     box.style.display='block';
@@ -3143,6 +3333,12 @@ function updateMMemberNotice(){
     box.style.border='1px solid #c0d8f0';
     box.style.color='#1a4a6e';
     box.innerHTML=`✓ 등록 회원: <strong>${escapeHtml(firstMember.name)}</strong>${infoParts.length?' ('+escapeHtml(infoParts.join(' · '))+')':''}${lastMemo?'<div style="margin-top:2px;color:#555;font-weight:600;">💬 '+escapeHtml(lastMemo)+'</div>':''}`;
+  } else if(firstRes && firstRes.ambiguous){
+    box.style.display='block';
+    box.style.background='#fff8e6';
+    box.style.border='1px solid #f0d58c';
+    box.style.color='#7a5c00';
+    box.innerHTML=`ℹ 동명이인 ${firstRes.candidates.length}명 (<strong>${escapeHtml(names[0])}</strong>) — 목록에서 회원을 선택하거나 연락처를 입력해 구분해 주세요.`;
   } else {
     box.style.display='none';
     box.innerHTML='';
@@ -3184,7 +3380,13 @@ function selectBookingMember(idx){
   const phoneEl=document.getElementById('mPhone');
 
   if(item.mode==='phone'){
-    if(!nameEl.value.trim()) nameEl.value=m.name;
+    const parts=nameEl.value.trim().split(/\s+/).filter(Boolean);
+    if(!parts.length){
+      nameEl.value=m.name;
+      modalMemberIds=[m.id];
+    } else if(parts[0]===m.name){
+      modalMemberIds[0]=m.id;
+    }
     if(m.phone) { phoneEl.value=m.phone; mPhoneAutoFilled=true; }
   } else {
     // 이름 입력칸: 띄어쓰기로 여러 명 입력하는 경우 마지막 단어만 교체
@@ -3192,13 +3394,15 @@ function selectBookingMember(idx){
     const parts=raw.trim().split(/\s+/).filter(Boolean);
     if(parts.length<=1){
       nameEl.value=m.name;
-      if(m.phone){
-        phoneEl.value=m.phone;
-        mPhoneAutoFilled=true;
-      }
+      modalMemberIds=[m.id];
+      phoneEl.value=m.phone||'';
+      mPhoneAutoFilled=true;
     } else {
-      parts[parts.length-1]=m.name;
+      const targetIdx=parts.length-1;
+      parts[targetIdx]=m.name;
       nameEl.value=parts.join(' ');
+      while(modalMemberIds.length<parts.length) modalMemberIds.push('');
+      modalMemberIds[targetIdx]=m.id;
       if(!phoneEl.value.trim() && m.phone){
         phoneEl.value=m.phone;
         mPhoneAutoFilled=true;
@@ -3214,14 +3418,23 @@ document.getElementById('mName').addEventListener('input',function(){
   const parts=raw.trim().split(/\s+/).filter(Boolean);
   const lastWord=parts.length?parts[parts.length-1]:'';
   const q=lastWord.toLowerCase();
+  const phoneEl=document.getElementById('mPhone');
 
-  // 첫 번째 이름이 회원과 정확히 1명 일치하면 연락처 자동 채우기 (수동 입력 방해 금지)
+  // 텍스트 변경에 맞춰 modalMemberIds 정리 (기존 선택한 동명이인 ID는 이름이 같으면 유지)
+  syncModalMemberIds(parts, phoneEl.value.trim());
+
+  // 첫 번째 이름이 회원과 정확히 1명 일치하면 연락처 자동 채우기 (동명이인은 자동 선택 안 함)
   if(parts.length>=1){
-    const exactMatches=Object.values(membersDB).filter(m=>m.name===parts[0]);
-    const phoneEl=document.getElementById('mPhone');
-    if(exactMatches.length===1 && exactMatches[0].phone && (!phoneEl.value.trim() || mPhoneAutoFilled)){
-      phoneEl.value=exactMatches[0].phone;
-      mPhoneAutoFilled=true;
+    const exactMatches=getMembersByName(parts[0]);
+    if(exactMatches.length===1){
+      modalMemberIds[0]=exactMatches[0].id;
+      if(exactMatches[0].phone && (!phoneEl.value.trim() || mPhoneAutoFilled)){
+        phoneEl.value=exactMatches[0].phone;
+        mPhoneAutoFilled=true;
+      }
+    } else if(exactMatches.length>1 && !modalMemberIds[0] && mPhoneAutoFilled){
+      phoneEl.value='';
+      mPhoneAutoFilled=false;
     }
   }
   updateMMemberNotice();
@@ -3247,6 +3460,14 @@ document.getElementById('mName').addEventListener('input',function(){
   renderMNameDropdown(matches,'name');
 });
 
+document.getElementById('mName').addEventListener('focus',function(){
+  const parts=this.value.trim().split(/\s+/).filter(Boolean);
+  if(parts.length===1 && !modalMemberIds[0]){
+    const cands=getMembersByName(parts[0]);
+    if(cands.length>1) renderMNameDropdown(cands,'name');
+  }
+});
+
 document.getElementById('mPhone').addEventListener('input',function(){
   mPhoneAutoFilled=false;
   const formatted=formatPhoneInput(this.value);
@@ -3254,6 +3475,17 @@ document.getElementById('mPhone').addEventListener('input',function(){
 
   const digits=this.value.replace(/\D/g,'');
   const nameVal=document.getElementById('mName').value.trim();
+  const parts=nameVal.split(/\s+/).filter(Boolean);
+
+  if(parts.length>=1){
+    const cands=getMembersByName(parts[0]);
+    if(cands.length>1){
+      const res=resolveMemberForName(parts[0],'',this.value);
+      modalMemberIds[0]=res.member ? res.member.id : '';
+      updateMMemberNotice();
+    }
+  }
+
   // 이름이 비어있을 때 연락처(3자리 이상)로 회원 역검색 지원
   if(!nameVal && digits.length>=3){
     const matches=Object.values(membersDB).filter(m=>
@@ -3294,6 +3526,10 @@ function openModal(type,bayIdx,time){
   const cfg=BOARDS.find(c=>c.type===type);
   modalState={type,editKey:found?found.key:null,lastStart:b?b.start:time,autoEnd:!b};
   mPhoneAutoFilled=false;
+  modalMemberIds=b ? (b.name||'').trim().split(/\s+/).filter(Boolean).map((nm,i)=>{
+    const res=resolveBookingMember(b,nm,i);
+    return res.member ? res.member.id : '';
+  }) : [];
   hideMNameDropdown();
   document.getElementById('mTitle').textContent=b?'예약 수정':'예약 입력';
   document.getElementById('mBayLabel').textContent=type==='park'?'타석':'방';
@@ -3324,6 +3560,7 @@ function openModalForNew(type,bayIdx,start,end){
   const cfg=BOARDS.find(c=>c.type===type);
   modalState={type,editKey:null,lastStart:start,autoEnd:false};
   mPhoneAutoFilled=false;
+  modalMemberIds=[];
   hideMNameDropdown();
   document.getElementById('mTitle').textContent='예약 입력';
   document.getElementById('mBayLabel').textContent=type==='park'?'타석':'방';
@@ -3372,12 +3609,27 @@ document.getElementById('mSave').addEventListener('click',()=>{
   if(!name){document.getElementById('mName').focus();return;}
   if(hasConflict(type,date,bayIdx,start,end,editKey)){errEl.textContent='해당 시간대에 이미 예약이 있습니다. (ERR: 예약 중복)';errEl.style.display='block';return;}
   errEl.style.display='none';
-  const palette=(editKey&&bookingsDB[type][editKey])?bookingsDB[type][editKey].palette:nextPalette(type,name);
-  const nk=bKey(date,bayIdx,start);
+  const nameTokens=name.split(/\s+/).filter(Boolean);
+  const finalMemberIds=nameTokens.map((nm,i)=>{
+    const res=resolveMemberForName(nm,modalMemberIds[i]||'',i===0?phone:'');
+    return res.member ? res.member.id : '';
+  });
+  const hasAnyMemberId=finalMemberIds.some(Boolean);
+  const tempBooking={name,phone,memberIds:hasAnyMemberId?finalMemberIds:undefined};
+  const nowBl=isBookingBlacklisted(tempBooking);
   const existing=(editKey&&bookingsDB[type][editKey])?bookingsDB[type][editKey]:{};
+  const existingPal=existing.palette;
+  let palette;
+  if(nowBl){
+    palette=isBlacklistPalette(existingPal)?existingPal:nextPalette(type,true);
+  } else {
+    palette=(existingPal && !isBlacklistPalette(existingPal))?existingPal:nextPalette(type,false);
+  }
+  const nk=bKey(date,bayIdx,start);
   const bookedBy=existing.bookedBy||manager||'';
   const bookedAt=existing.bookedAt||new Date().toISOString();
   const nd={date,bayIdx,start,end,name,phone,people:document.getElementById('mPeople').value,games:document.getElementById('mGames').value,hole,manager,bookedBy,bookedAt,note:document.getElementById('mNote').value.trim(),palette};
+  if(hasAnyMemberId) nd.memberIds=finalMemberIds;
   if(existing.dimmed===true) nd.dimmed=true;
   if(editKey && editKey !== nk){
     delete bookingsDB[type][editKey];
@@ -3477,16 +3729,23 @@ function setCheckboxGrades(grades){
 }
 function dotC(d){ const n=daysSince(d); return n<=7?'dot-r':n<=30?'dot-m':'dot-o'; }
 
-function analyzeBookings(name){
-  if(!name) return null;
+function _getMemberStatRecord(nameOrMember){
+  if(!nameOrMember) return null;
   ensureBookingsCache();
-  const st=_memberStatsCache.get(name);
+  if(typeof nameOrMember==='object' && nameOrMember.id){
+    return _memberStatsByIdCache.get(nameOrMember.id) || null;
+  }
+  return _memberStatsCache.get(String(nameOrMember)) || null;
+}
+
+function analyzeBookings(nameOrMember){
+  const st=_getMemberStatRecord(nameOrMember);
   if(!st||!st.tot) return null;
   return {sc:st.sc,pk:st.pk,tot:st.tot,weCnt:st.weCnt,wdCnt:st.wdCnt,tb:st.tb,topTime:st.topTime};
 }
 
-function analysisTags(name){
-  const a=analyzeBookings(name);
+function analysisTags(nameOrMember){
+  const a=analyzeBookings(nameOrMember);
   if(!a) return '<span style="color:var(--faint);font-size:12px;">이력 없음</span>';
   const tags=[];
   if(a.sc>0) tags.push('<span class="badge b-screen">스크린</span>');
@@ -3497,8 +3756,8 @@ function analysisTags(name){
   return `<div class="tag-row">${tags.join('')}</div>`;
 }
 
-function analysisBoxHTML(name){
-  const a=analyzeBookings(name);
+function analysisBoxHTML(nameOrMember){
+  const a=analyzeBookings(nameOrMember);
   if(!a) return '<div class="analysis-box"><div class="a-title">📊 예약 이력 없음</div><div style="font-size:12px;color:var(--muted);">아직 예약 이력이 없습니다.</div></div>';
   const sPct=Math.round(a.sc/a.tot*100),wePct=Math.round(a.weCnt/a.tot*100);
   const timeRows=Object.entries(a.tb).filter(([,v])=>v>0).sort((x,y)=>y[1]-x[1])
@@ -3515,16 +3774,12 @@ function analysisBoxHTML(name){
   </div>`;
 }
 
-function getMemberVisits(name){
-  if(!name) return 0;
-  ensureBookingsCache();
-  const st=_memberStatsCache.get(name);
+function getMemberVisits(nameOrMember){
+  const st=_getMemberStatRecord(nameOrMember);
   return st ? st.visits : 0;
 }
-function getLastVisit(name){
-  if(!name) return '';
-  ensureBookingsCache();
-  const st=_memberStatsCache.get(name);
+function getLastVisit(nameOrMember){
+  const st=_getMemberStatRecord(nameOrMember);
   return st ? st.lastDate : '';
 }
 
@@ -3566,7 +3821,7 @@ function filterMembers(){
     return matchQ&&matchGr;
   });
 
-  list.forEach(m=>{m._visits=getMemberVisits(m.name);m._last=getLastVisit(m.name)||m.joinDate;});
+  list.forEach(m=>{m._visits=getMemberVisits(m);m._last=getLastVisit(m)||m.joinDate;});
   if(so==='visits') list.sort((a,b)=>b._visits-a._visits);
   else if(so==='recent') list.sort((a,b)=>b._last.localeCompare(a._last));
   else list.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
@@ -3586,7 +3841,7 @@ function filterMembers(){
       <td style="color:var(--muted)">${m.car||'-'}</td>
       <td><span class="vdot ${dotC(m._last)}"></span>${ls}</td>
       <td style="font-weight:800;">${m._visits}회</td>
-      <td>${analysisTags(m.name)}</td>
+      <td>${analysisTags(m)}</td>
       <td>${gradeHtml}</td>`;
     tr.addEventListener('click',()=>openEditMemberModal(m.id));
     tr.addEventListener('mouseenter',e=>showTip(e,m));
@@ -3599,7 +3854,7 @@ function filterMembers(){
 
 function showTip(e,m){
   const t=document.getElementById('tooltip');
-  const a=analyzeBookings(m.name);
+  const a=analyzeBookings(m);
   const d=daysSince(m._last||m.joinDate);
   const ls=d===0?'오늘':d===1?'어제':`${d}일 전`;
   let aHTML='';
@@ -3651,7 +3906,7 @@ function openEditMemberModal(id){
   document.getElementById('fBlacklist').checked=m.blacklist===true;
   document.getElementById('fMemo').value='';
   document.getElementById('btnDelMember').style.display='block';
-  document.getElementById('bookingAnalysis').innerHTML=analysisBoxHTML(m.name);
+  document.getElementById('bookingAnalysis').innerHTML=analysisBoxHTML(m);
   document.getElementById('companionSearch').value='';
   document.getElementById('companionDropdown').style.display='none';
   currentCompanions=[...(m.companions||[])];
@@ -3906,12 +4161,16 @@ function calcStats(){
         const tBucket=h<12?'09~12':h<15?'12~15':h<18?'15~18':'18~22';
         for(let ni=0;ni<names.length;ni++){
           const name=names[ni];
-          if(!nameVisits[name]) nameVisits[name]={
+          const res=resolveBookingMember(b,name,ni);
+          const m=res.member;
+          const statKey=m ? ('id:' + m.id) : ('name:' + name);
+          if(!nameVisits[statKey]) nameVisits[statKey]={
+            name, memberId: m ? m.id : '', member: m || null,
             visits:0,games:0,gamesScreen:0,gamesPark:0,
             types:{screen:0,park:0},dates:[],
             times:{'09~12':0,'12~15':0,'15~18':0,'18~22':0},weekday:0,weekend:0
           };
-          const nv=nameVisits[name];
+          const nv=nameVisits[statKey];
           nv.visits+=games;
           nv.games+=games;
           if(type==='screen') nv.gamesScreen+=games;
@@ -3938,7 +4197,7 @@ function calcStats(){
 
   let filtered=Object.entries(nameVisits);
 
-  if(nameQ) filtered=filtered.filter(([name])=>name.toLowerCase().includes(nameQ));
+  if(nameQ) filtered=filtered.filter(([,v])=>v.name.toLowerCase().includes(nameQ));
 
   const getCount=(v)=>{
     if(fScreen&&!fPark) return v.gamesScreen;
@@ -3955,8 +4214,8 @@ function calcStats(){
   });
 
   if(!gradeAll&&selectedGrades.length){
-    filtered=filtered.filter(([name])=>{
-      const m=findMemberByName(name);
+    filtered=filtered.filter(([,v])=>{
+      const m=v.member;
       const grades=m?(Array.isArray(m.grades)?m.grades:(m.grade?[m.grade]:[])):[];
       if(grades.length===0) return selectedGrades.includes('__unknown__');
       return grades.some(g=>selectedGrades.includes(g));
@@ -3998,8 +4257,8 @@ function calcStats(){
 
   document.getElementById('rankBody').innerHTML=filtered.length===0
     ?`<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted);">조건에 맞는 방문자가 없습니다</td></tr>`
-    :filtered.map(([name,v],i)=>{
-      const m=findMemberByName(name);
+    :filtered.map(([,v],i)=>{
+      const m=v.member;
       const grades=m?(Array.isArray(m.grades)?m.grades:(m.grade?[m.grade]:[])):[];
       const gradeHtml=grades.length
         ?grades.map(g=>`<span class="badge ${gc(g)}">${g}</span>`).join(' ')
@@ -4007,9 +4266,11 @@ function calcStats(){
       const sc=v.gamesScreen||0, pk=v.gamesPark||0;
       const scBar=`<div class="bbar-wrap"><div class="bbar-fill" style="width:${Math.round(sc/max*100)}%"></div></div>`;
       const pkBar=`<div class="bbar-wrap"><div class="bbar-fill g" style="width:${Math.round(pk/max*100)}%"></div></div>`;
-      return `<tr>
+      const isHomonym=getMembersByName(v.name).length>1;
+      const subTag=isHomonym && m && m.phone ? ` <span style="font-size:10px;color:var(--muted);font-weight:600;">(${escapeHtml(m.phone.slice(-4))})</span>` : '';
+      return `<tr data-member-id="${escapeHtml(v.memberId||'')}" data-member-name="${escapeHtml(v.name)}">
         <td class="rn ${rc[i]||''}">${i+1}</td>
-        <td style="font-weight:800;">${name}</td>
+        <td style="font-weight:800;">${escapeHtml(v.name)}${subTag}</td>
         <td><div style="font-weight:800;">${sc}게임</div>${sc>0?scBar:''}</td>
         <td><div style="font-weight:800;">${pk}게임</div>${pk>0?pkBar:''}</td>
         <td>${gradeHtml}</td>
@@ -4025,9 +4286,10 @@ function exportStatsExcel(){
   document.querySelectorAll('#rankBody tr').forEach(tr=>{
     const tds=tr.querySelectorAll('td');
     if(tds.length<5) return;
-    const name=tds[1]?.textContent?.trim();
+    const name=tr.dataset.memberName || tds[1]?.textContent?.trim();
     if(!name||name==='조건에 맞는 방문자가 없습니다') return;
-    const m=findMemberByName(name);
+    const mid=tr.dataset.memberId || '';
+    const m=(mid && membersDB[mid]) ? membersDB[mid] : findMemberByName(name);
     const scText=tds[2]?.textContent?.match(/(\d+)/)?.[1]||'0';
     const pkText=tds[3]?.textContent?.match(/(\d+)/)?.[1]||'0';
     rows.push({
@@ -4982,12 +5244,12 @@ function xmlSetStr(xml,ref,val){
 }
 
 // ══════════════════════════════
-// 실시간 타석 현황 (스크린 + 파크 통합 제어)
+// 실시간 타석 현황 (스크린 + 파크 통합 제어 · Firebase 실시간 동기화)
 // ══════════════════════════════
 const LV_CONFIG = {
   FIREBASE_URL: 'https://golf-67d3b-default-rtdb.firebaseio.com',
   SECRET_KEY: '1234',
-  REFRESH_MS: 5000,
+  STALE_CHECK_MS: 15000,
   STALE_MS: 90000,
   MAX_TICKETS: 6,
 
@@ -5009,14 +5271,34 @@ const LV_CONFIG = {
 let lvRefreshing = false;
 let lvScreenCmdBusy = false;
 let lvParkCmdBusy = false;
+let lvRealtimeReady = false;
+let lvLatestScreenData = undefined;
+let lvLatestParkData = undefined;
+let lvPendingScreenRender = false;
+let lvPendingParkRender = false;
 const lvBannerTimers = { screen: null, park: null };
 
 const lvScreenMinMap = Object.fromEntries(LV_CONFIG.SCREEN_ROOMS.map(r => [r.id, 10]));
+const lvScreenExtendMap = Object.fromEntries(LV_CONFIG.SCREEN_ROOMS.map(r => [r.id, '']));
 const lvParkTicketMap = Object.fromEntries(LV_CONFIG.PARK_ROOMS.map(r => [r.id, 1]));
+
+function lvGetRelayRelPath(child) {
+  return `dashboard_relay/${LV_CONFIG.SECRET_KEY}/${child}`;
+}
 
 function lvGetBasePath() {
   const origin = new URL(LV_CONFIG.FIREBASE_URL).origin;
   return `${origin}/dashboard_relay/${encodeURIComponent(LV_CONFIG.SECRET_KEY)}`;
+}
+
+function lvIsLiveActive() {
+  const livePage = document.getElementById('page-live');
+  return Boolean(livePage && livePage.classList.contains('active'));
+}
+
+function lvUpdateClockLabel() {
+  const el = document.getElementById('lv-last-updated');
+  if (el) el.textContent = `실시간 연결 · ${new Date().toTimeString().slice(0, 8)}`;
 }
 
 function lvEsc(s) {
@@ -5047,10 +5329,170 @@ function lvShowBanner(target, type, text, autoHideMs = 0) {
   }
 }
 
+/* ── Firebase SDK 실시간 구독 (WebSocket 즉시 반영) ── */
+function lvInitRealtime() {
+  if (lvRealtimeReady) return;
+  if (!window._fbDb || !window._fbRefs || !window._fbRefs.onValue) return;
+  lvRealtimeReady = true;
+
+  const { ref, onValue } = window._fbRefs;
+  const db = window._fbDb;
+
+  onValue(ref(db, lvGetRelayRelPath('screen')), snapshot => {
+    lvLatestScreenData = snapshot.val();
+    if (lvIsLiveActive()) {
+      lvRenderScreenData(lvLatestScreenData);
+      lvUpdateClockLabel();
+    }
+  }, err => {
+    if (lvIsLiveActive()) lvRenderScreenError(err?.message || '실시간 연결 오류');
+  });
+
+  onValue(ref(db, lvGetRelayRelPath('park')), snapshot => {
+    lvLatestParkData = snapshot.val();
+    if (lvIsLiveActive()) {
+      lvRenderParkData(lvLatestParkData);
+      lvUpdateClockLabel();
+    }
+  }, err => {
+    if (lvIsLiveActive()) lvRenderParkError(err?.message || '실시간 연결 오류');
+  });
+}
+window.lvInitRealtime = lvInitRealtime;
+
+/* ── 공통 명령 전송 + 실시간 결과 대기 (WebSocket 우선, REST 폴백) ── */
+async function lvDispatchCommand(childKey, payload, target, runningText, doneDefaultText, timeoutMs) {
+  const cmdId = payload.id;
+  const useSdk = Boolean(window._fbDb && window._fbRefs && window._fbRefs.set && window._fbRefs.onValue);
+
+  if (useSdk) {
+    const { ref, set, onValue } = window._fbRefs;
+    const cmdRef = ref(window._fbDb, lvGetRelayRelPath(childKey));
+
+    return await new Promise((resolve, reject) => {
+      let settled = false;
+      let unsub = null;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (unsub) unsub();
+        resolve({ status: 'timeout' });
+      }, timeoutMs);
+
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (unsub) unsub();
+        resolve(result);
+      };
+
+      unsub = onValue(cmdRef, snap => {
+        const cmd = snap.val();
+        if (!cmd || cmd.id !== cmdId) return;
+        if (cmd.status === 'running') {
+          lvShowBanner(target, 'pending', runningText);
+        } else if (cmd.status === 'done') {
+          finish({ status: 'done', message: cmd.message || doneDefaultText });
+        } else if (cmd.status === 'error' || cmd.status === 'expired') {
+          finish({ status: 'error', message: cmd.message || '오류 발생' });
+        }
+      }, err => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (unsub) unsub();
+        reject(err);
+      });
+
+      set(cmdRef, payload).catch(err => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (unsub) unsub();
+        reject(err);
+      });
+    });
+  }
+
+  // REST 폴백
+  const cmdUrl = `${lvGetBasePath()}/${childKey}.json`;
+  const putRes = await fetch(cmdUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!putRes.ok) throw new Error(`명령 전송 실패 (HTTP ${putRes.status})`);
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 500));
+    const pollRes = await fetch(cmdUrl, { cache: 'no-store' });
+    if (!pollRes.ok) continue;
+    const cmd = await pollRes.json();
+    if (!cmd || cmd.id !== cmdId) continue;
+    if (cmd.status === 'running') {
+      lvShowBanner(target, 'pending', runningText);
+    } else if (cmd.status === 'done') {
+      return { status: 'done', message: cmd.message || doneDefaultText };
+    } else if (cmd.status === 'error' || cmd.status === 'expired') {
+      return { status: 'error', message: cmd.message || '오류 발생' };
+    }
+  }
+  return { status: 'timeout' };
+}
+
 /* ── 스크린골프 제어 ── */
 function lvOnMinuteInput(roomId, el) {
   const parsed = parseInt(el.value, 10);
   if (Number.isFinite(parsed) && parsed > 0) lvScreenMinMap[roomId] = parsed;
+}
+
+function lvOnMinuteBlur() {
+  if (lvPendingScreenRender && lvLatestScreenData !== undefined) {
+    lvPendingScreenRender = false;
+    lvRenderScreenData(lvLatestScreenData);
+  }
+}
+
+function lvOnExtendSelect(roomId, el) {
+  lvScreenExtendMap[roomId] = el.value;
+  if (el && typeof el.blur === 'function') el.blur();
+  if (lvPendingScreenRender && lvLatestScreenData !== undefined) {
+    lvPendingScreenRender = false;
+    lvRenderScreenData(lvLatestScreenData);
+  }
+}
+
+function lvSetScreenButtonsDisabled(disabled) {
+  document.querySelectorAll('.lv-card.screen .lv-ctrl button').forEach(btn => {
+    if (disabled) btn.disabled = true;
+    else if (btn.dataset.keepDisabled !== '1') btn.disabled = false;
+  });
+}
+
+async function lvRunScreenCommand(payload, pendingText, runningText, doneDefaultText) {
+  if (lvScreenCmdBusy) return;
+  lvScreenCmdBusy = true;
+  lvSetScreenButtonsDisabled(true);
+  lvShowBanner('screen', 'pending', pendingText);
+
+  try {
+    const res = await lvDispatchCommand('command', payload, 'screen', runningText, doneDefaultText, 18000);
+    if (res.status === 'done') {
+      lvShowBanner('screen', 'done', `✅ ${res.message}`, 7000);
+    } else if (res.status === 'error') {
+      lvShowBanner('screen', 'error', `❌ 실행 실패: ${res.message}`, 9000);
+    } else {
+      lvShowBanner('screen', 'error', '⚠️ 프렌즈스크린 중계 PC 응답이 없습니다. (카운터 PC 크롬 탭 상태 확인)', 9000);
+    }
+  } catch (err) {
+    lvShowBanner('screen', 'error', `❌ 명령 전송 오류: ${err.message}`, 9000);
+  } finally {
+    lvScreenCmdBusy = false;
+    if (lvLatestScreenData !== undefined) lvRenderScreenData(lvLatestScreenData);
+    else lvSetScreenButtonsDisabled(false);
+  }
 }
 
 async function lvSendOpenPractice(roomId, roomName) {
@@ -5066,65 +5508,83 @@ async function lvSendOpenPractice(roomId, roomName) {
 
   if (!confirm(`${roomName}에 연습시간 ${mins}분 [타석오픈]을 실행할까요?`)) return;
 
-  const cmdUrl = `${lvGetBasePath()}/command.json`;
-  const cmdId = `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload = {
+    id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    action: 'open_practice',
+    roomId,
+    roomName,
+    minutes: mins,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
 
-  lvScreenCmdBusy = true;
-  document.querySelectorAll('.lv-open-btn').forEach(btn => { btn.disabled = true; });
-  lvShowBanner('screen', 'pending', `⏳ ${roomName} ${mins}분 타석오픈 명령 전송 중...`);
-
-  try {
-    const putRes = await fetch(cmdUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: cmdId,
-        action: 'open_practice',
-        roomId,
-        roomName,
-        minutes: mins,
-        status: 'pending',
-        createdAt: Date.now(),
-      }),
-    });
-    if (!putRes.ok) throw new Error(`명령 전송 실패 (HTTP ${putRes.status})`);
-
-    const deadline = Date.now() + 18000;
-    let finished = false;
-
-    while (Date.now() < deadline) {
-      await new Promise(r => setTimeout(r, 800));
-      const pollRes = await fetch(cmdUrl, { cache: 'no-store' });
-      if (!pollRes.ok) continue;
-      const cmd = await pollRes.json();
-      if (!cmd || cmd.id !== cmdId) continue;
-
-      if (cmd.status === 'running') {
-        lvShowBanner('screen', 'pending', `🔵 중계 PC에서 ${roomName} ${mins}분 타석오픈 실행 중...`);
-      } else if (cmd.status === 'done') {
-        lvShowBanner('screen', 'done', `✅ ${cmd.message || `${roomName} ${mins}분 타석오픈 완료`}`, 7000);
-        finished = true;
-        break;
-      } else if (cmd.status === 'error' || cmd.status === 'expired') {
-        lvShowBanner('screen', 'error', `❌ 실행 실패: ${cmd.message || '오류 발생'}`, 9000);
-        finished = true;
-        break;
-      }
-    }
-
-    if (!finished) {
-      lvShowBanner('screen', 'error', '⚠️ 프렌즈스크린 중계 PC 응답이 없습니다.', 9000);
-    }
-  } catch (err) {
-    lvShowBanner('screen', 'error', `❌ 명령 전송 오류: ${err.message}`, 9000);
-  } finally {
-    lvScreenCmdBusy = false;
-    document.querySelectorAll('.lv-open-btn').forEach(btn => { btn.disabled = false; });
-    setTimeout(() => lvRefreshAll(), 500);
-  }
+  await lvRunScreenCommand(
+    payload,
+    `⏳ ${roomName} ${mins}분 타석오픈 명령 전송 중...`,
+    `🔵 중계 PC에서 ${roomName} ${mins}분 타석오픈 실행 중...`,
+    `${roomName} ${mins}분 타석오픈 완료`
+  );
 }
 
-function lvDetectScreenActive(lines) {
+async function lvSendApplyPracticeTime(roomId, roomName) {
+  if (lvScreenCmdBusy) return;
+
+  const selEl = document.getElementById(`lv-ext-${roomId}`);
+  const optVal = selEl ? selEl.value : (lvScreenExtendMap[roomId] || '');
+  const optLabel = selEl && selEl.selectedOptions && selEl.selectedOptions[0]
+    ? selEl.selectedOptions[0].textContent.trim()
+    : optVal;
+
+  if (!optVal) {
+    alert('변경(추가)할 시간을 먼저 선택해 주세요.');
+    if (selEl) selEl.focus();
+    return;
+  }
+
+  if (!confirm(`${roomName}에 [${optLabel}] 시간 적용을 실행할까요?`)) return;
+
+  const payload = {
+    id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    action: 'apply_practice_time',
+    roomId,
+    roomName,
+    optionValue: optVal,
+    optionLabel: optLabel,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
+
+  await lvRunScreenCommand(
+    payload,
+    `⏳ ${roomName} [${optLabel}] 적용 명령 전송 중...`,
+    `🔵 중계 PC에서 ${roomName} [${optLabel}] 적용 중...`,
+    `${roomName} [${optLabel}] 적용 완료`
+  );
+}
+
+async function lvSendStopPractice(roomId, roomName) {
+  if (lvScreenCmdBusy) return;
+  if (!confirm(`⚠️ ${roomName}의 연습장을 [종료]할까요?`)) return;
+
+  const payload = {
+    id: `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    action: 'stop_practice',
+    roomId,
+    roomName,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
+
+  await lvRunScreenCommand(
+    payload,
+    `⏳ ${roomName} 연습장 종료 명령 전송 중...`,
+    `🔵 중계 PC에서 ${roomName} 연습장 종료 실행 중...`,
+    `${roomName} 연습장 종료 완료`
+  );
+}
+
+function lvDetectScreenActive(lines, info) {
+  if (info && info.canStop) return true;
   if (!lines || lines.length === 0) return false;
   const joined = lines.join(' ');
   const primary = lines[0] || '';
@@ -5140,7 +5600,7 @@ const LV_SCREEN_KV_LABELS = new Set([
 ]);
 
 function lvParseScreenCard(lines) {
-  const modeKeywords = /^(스트로크|포썸|포볼|매치|매치플레이|대회|신페리오|스킨스|니어핀|롱기스트|챌린지|연습장|연습모드|연습\s*중|드라이빙레인지|트레이닝|라운드|멀티플레이)$/i;
+  const modeKeywords = /^(스트로크|포썸|포볼|매치|매치플레이|대회|신페리오|스킨스|니어핀|롱기스트|챌린지|연습장(?:\s*\/\s*\S+)?|연습모드|연습\s*중|드라이빙레인지|트레이닝|라운드|멀티플레이)$/i;
   let mode = '';
   let holes = '';
   let players = '';
@@ -5150,7 +5610,7 @@ function lvParseScreenCard(lines) {
 
   const cleanLines = (Array.isArray(lines) ? lines : [])
     .map(l => String(l || '').trim())
-    .filter(Boolean);
+    .filter(l => l && !/^T2$/i.test(l));
 
   for (let i = 0; i < cleanLines.length; i++) {
     const line = cleanLines[i];
@@ -5167,15 +5627,15 @@ function lvParseScreenCard(lines) {
       }
     }
 
-    // 2. 라벨 줄 + 다음 값 줄 쌍
+    // 2. 라벨 줄 + 다음 값 줄 쌍 (값이 비어 바로 다음 라벨이 오면 빈 항목은 깔끔히 생략)
     if (LV_SCREEN_KV_LABELS.has(norm)) {
       const nextLine = cleanLines[i + 1];
       const nextNorm = nextLine ? nextLine.replace(/\s+/g, '') : '';
       if (nextLine && !LV_SCREEN_KV_LABELS.has(nextNorm)) {
         kvMap.set(norm, nextLine);
         i++;
-        continue;
       }
+      continue;
     }
 
     // 3. 상단 메타 정보 (모드 / 홀 / 인원 / 코스명)
@@ -5187,7 +5647,7 @@ function lvParseScreenCard(lines) {
       players = norm;
       continue;
     }
-    if (!mode && (modeKeywords.test(line) || (i === 0 && line.length <= 12 && !/\d{1,2}:\d{2}/.test(line)))) {
+    if (!mode && (modeKeywords.test(line) || (i === 0 && line.length <= 14 && !/\d{1,2}:\d{2}/.test(line)))) {
       mode = line;
       continue;
     }
@@ -5199,20 +5659,23 @@ function lvParseScreenCard(lines) {
     extra.push(line);
   }
 
-  // 표시용 KV 행 구성 (아웃코스 + 인코스는 한 줄 '코스: 아웃 / 인'으로 컴팩트 병합)
+  // 표시용 KV 행 구성 (아웃코스/인코스가 모두 '-'면 연습장 모드이므로 생략)
   const rows = [];
   const outC = kvMap.get('아웃코스');
   const inC = kvMap.get('인코스');
-  if (outC && inC) {
+  const outMeaningful = outC && outC !== '-';
+  const inMeaningful = inC && inC !== '-';
+  if (outMeaningful && inMeaningful) {
     rows.push({ k: '코스', v: `${outC} / ${inC}`, cls: '' });
-  } else if (outC) {
+  } else if (outMeaningful) {
     rows.push({ k: '아웃코스', v: outC, cls: '' });
-  } else if (inC) {
+  } else if (inMeaningful) {
     rows.push({ k: '인코스', v: inC, cls: '' });
   }
 
   for (const [k, v] of kvMap.entries()) {
     if (k === '아웃코스' || k === '인코스') continue;
+    if (!v || v === '-') continue;
     let cls = '';
     if (k === '현재홀') cls = 'accent-hole';
     else if (k === '홀아웃' || k === '남은시간' || k === '잔여시간') cls = 'accent-time';
@@ -5235,8 +5698,10 @@ function lvRenderScreenBody(lines, isRunning) {
   }
 
   const parsed = lvParseScreenCard(lines);
+  const isPractice = /연습|드라이빙|트레이닝/.test(parsed.mode || '');
+  const modeCls = isPractice ? 'practice' : 'mode';
   const tagHtml = [
-    parsed.mode ? `<span class="lv-sc-tag mode">${lvEsc(parsed.mode)}</span>` : '<span class="lv-sc-tag mode">이용 중</span>',
+    parsed.mode ? `<span class="lv-sc-tag ${modeCls}">${lvEsc(parsed.mode)}</span>` : '<span class="lv-sc-tag mode">이용 중</span>',
     parsed.holes ? `<span class="lv-sc-tag">${lvEsc(parsed.holes)}</span>` : '',
     parsed.players ? `<span class="lv-sc-tag">${lvEsc(parsed.players)}</span>` : '',
   ].filter(Boolean).join('');
@@ -5264,11 +5729,83 @@ function lvRenderScreenBody(lines, isRunning) {
     </div>`;
 }
 
+function lvRenderScreenControls(room, info, isRunning) {
+  // 1. 연습장 모드: 시간선택/적용 + ⏻ 종료 버튼 표시
+  if (info.canStop) {
+    const extOpts = Array.isArray(info.extendOptions) ? info.extendOptions : [];
+    const savedExt = lvScreenExtendMap[room.id] || '';
+    const extendRow = (info.canExtend && extOpts.length > 0)
+      ? `<div class="lv-open-row">
+          <select
+            id="lv-ext-${lvEsc(room.id)}"
+            class="lv-extend-select"
+            onchange="lvOnExtendSelect('${room.id}', this)"
+          >
+            <option value="">시간선택</option>
+            ${extOpts.map(o => `<option value="${lvEsc(o.value)}" ${o.value === savedExt ? 'selected' : ''}>${lvEsc(o.label)}</option>`).join('')}
+          </select>
+          <button
+            type="button"
+            class="lv-apply-btn"
+            ${lvScreenCmdBusy ? 'disabled' : ''}
+            onclick="lvSendApplyPracticeTime('${room.id}', '${lvEsc(room.name)}')"
+          >적용</button>
+        </div>`
+      : '';
+
+    return `
+      <div class="lv-ctrl">
+        ${extendRow}
+        <button
+          type="button"
+          class="lv-stop-btn"
+          ${lvScreenCmdBusy ? 'disabled' : ''}
+          onclick="lvSendStopPractice('${room.id}', '${lvEsc(room.name)}')"
+        >⏻ 종료</button>
+      </div>`;
+  }
+
+  // 2. 대기 중 또는 라운드 중: 기존 타석오픈 컨트롤
+  const curMin = lvScreenMinMap[room.id] || info.defaultMin || 10;
+  const openDisabled = lvScreenCmdBusy || (isRunning && info.canOpen === false);
+
+  return `
+    <div class="lv-ctrl">
+      <div class="lv-open-row">
+        <input
+          id="lv-min-${lvEsc(room.id)}"
+          class="lv-min-input"
+          type="number"
+          min="1"
+          max="600"
+          step="10"
+          value="${lvEsc(curMin)}"
+          ${openDisabled ? 'disabled' : ''}
+          oninput="lvOnMinuteInput('${room.id}', this)"
+          onblur="lvOnMinuteBlur()"
+        />
+        <span class="lv-min-unit">분</span>
+        <button
+          type="button"
+          class="lv-open-btn"
+          data-keep-disabled="${isRunning && info.canOpen === false ? '1' : '0'}"
+          ${openDisabled ? 'disabled' : ''}
+          onclick="lvSendOpenPractice('${room.id}', '${lvEsc(room.name)}')"
+        >${isRunning && info.canOpen === false ? '이용 중' : '+ 타석오픈'}</button>
+      </div>
+      ${!isRunning && info.canOpen === false ? '<div class="lv-hint">⚠ 타석오픈 버튼 미감지</div>' : ''}
+    </div>`;
+}
+
 /* ── 파크골프 제어 (티켓 최대 6회 제한) ── */
 function lvOnTicketSelect(roomId, el) {
   const val = Math.max(1, Math.min(LV_CONFIG.MAX_TICKETS, parseInt(el.value, 10) || 1));
   lvParkTicketMap[roomId] = val;
   if (el && typeof el.blur === 'function') el.blur();
+  if (lvPendingParkRender && lvLatestParkData !== undefined) {
+    lvPendingParkRender = false;
+    lvRenderParkData(lvLatestParkData);
+  }
 }
 
 async function lvSendParkCommand(roomId, roomName, action) {
@@ -5296,61 +5833,42 @@ async function lvSendParkCommand(roomId, roomName, action) {
 
   if (!confirm(confirmMsg)) return;
 
-  const cmdUrl = `${lvGetBasePath()}/park_command.json`;
-  const cmdId = `park_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload = {
+    id: `park_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    action,
+    roomId,
+    roomName,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
+  if (action === 'add_ticket') payload.tickets = tickets;
 
   lvParkCmdBusy = true;
   document.querySelectorAll('.lv-card.park .lv-ctrl button').forEach(btn => { btn.disabled = true; });
   lvShowBanner('park', 'pending', `⏳ ${roomName} [${actionLabel}] 명령 전송 중...`);
 
   try {
-    const putRes = await fetch(cmdUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: cmdId,
-        action,
-        roomId,
-        roomName,
-        tickets: action === 'add_ticket' ? tickets : undefined,
-        status: 'pending',
-        createdAt: Date.now(),
-      }),
-    });
-    if (!putRes.ok) throw new Error(`명령 전송 실패 (HTTP ${putRes.status})`);
-
-    const deadline = Date.now() + 25000;
-    let finished = false;
-
-    while (Date.now() < deadline) {
-      await new Promise(r => setTimeout(r, 800));
-      const pollRes = await fetch(cmdUrl, { cache: 'no-store' });
-      if (!pollRes.ok) continue;
-      const cmd = await pollRes.json();
-      if (!cmd || cmd.id !== cmdId) continue;
-
-      if (cmd.status === 'running') {
-        lvShowBanner('park', 'pending', `🔵 중계 PC에서 ${roomName} [${actionLabel}] 실행 중...`);
-      } else if (cmd.status === 'done') {
-        lvShowBanner('park', 'done', `✅ ${cmd.message || `${roomName} ${actionLabel} 완료`}`, 7000);
-        finished = true;
-        break;
-      } else if (cmd.status === 'error' || cmd.status === 'expired') {
-        lvShowBanner('park', 'error', `❌ 실행 실패: ${cmd.message || '오류 발생'}`, 9000);
-        finished = true;
-        break;
-      }
-    }
-
-    if (!finished) {
+    const res = await lvDispatchCommand(
+      'park_command',
+      payload,
+      'park',
+      `🔵 중계 PC에서 ${roomName} [${actionLabel}] 실행 중...`,
+      `${roomName} ${actionLabel} 완료`,
+      25000
+    );
+    if (res.status === 'done') {
+      lvShowBanner('park', 'done', `✅ ${res.message}`, 7000);
+    } else if (res.status === 'error') {
+      lvShowBanner('park', 'error', `❌ 실행 실패: ${res.message}`, 9000);
+    } else {
       lvShowBanner('park', 'error', '⚠️ 파크골프 중계 PC 응답이 없습니다. 프로GTR 탭이 열려 있는지 확인해 주세요.', 9000);
     }
   } catch (err) {
     lvShowBanner('park', 'error', `❌ 명령 전송 오류: ${err.message}`, 9000);
   } finally {
     lvParkCmdBusy = false;
-    document.querySelectorAll('.lv-card.park .lv-ctrl button').forEach(btn => { btn.disabled = false; });
-    setTimeout(() => lvRefreshAll(), 600);
+    if (lvLatestParkData !== undefined) lvRenderParkData(lvLatestParkData);
+    else document.querySelectorAll('.lv-card.park .lv-ctrl button').forEach(btn => { btn.disabled = false; });
   }
 }
 
@@ -5372,116 +5890,118 @@ function lvGetParkStatusInfo(statusText, holeText) {
   return { pillClass: 'title', isActive: false };
 }
 
-/* ── 1. 스크린골프 조회 ── */
-async function lvFetchScreen() {
+/* ── 1. 스크린골프 렌더링 & 조회 ── */
+function lvRenderScreenError(msg) {
+  const grid = document.getElementById('lv-screen-grid');
+  const relayEl = document.getElementById('lv-screen-relay');
+  if (relayEl) {
+    relayEl.className = 'lv-relay err';
+    relayEl.textContent = '조회 오류';
+  }
+  if (grid) {
+    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">스크린골프 조회 실패: ${lvEsc(msg)}</span></div>`;
+  }
+}
+
+function lvRenderScreenData(data) {
   const grid = document.getElementById('lv-screen-grid');
   const relayEl = document.getElementById('lv-screen-relay');
   if (!grid || !relayEl) return;
 
   if (
     document.activeElement &&
-    document.activeElement.tagName === 'INPUT' &&
+    (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') &&
     grid.contains(document.activeElement)
   ) {
+    lvPendingScreenRender = true;
     return;
   }
 
-  try {
-    const res = await fetch(`${lvGetBasePath()}/screen.json`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+  if (!data) {
+    relayEl.className = 'lv-relay warn';
+    relayEl.textContent = '중계 PC 대기 중';
+    grid.innerHTML = `<div class="lv-notice">프렌즈스크린 중계 PC에서 전송된 데이터가 없습니다.<br>카운터 PC 탭 우측 하단의 <strong>🟢 스크린골프 연동중</strong>을 확인해 주세요.</div>`;
+    return;
+  }
 
-    if (!data) {
-      relayEl.className = 'lv-relay warn';
-      relayEl.textContent = '중계 PC 대기 중';
-      grid.innerHTML = `<div class="lv-notice">프렌즈스크린 중계 PC에서 전송된 데이터가 없습니다.<br>카운터 PC 탭 우측 하단의 <strong>🟢 스크린골프 연동중</strong>을 확인해 주세요.</div>`;
-      return;
-    }
+  const updatedAt = Number(data.updatedAt || 0);
+  const ageMs = updatedAt ? Date.now() - updatedAt : Infinity;
 
-    const updatedAt = Number(data.updatedAt || 0);
-    const ageMs = updatedAt ? Date.now() - updatedAt : Infinity;
+  if (data.ok === false) {
+    relayEl.className = 'lv-relay err';
+    relayEl.textContent = `확인 필요 (${lvFormatClock(updatedAt)})`;
+    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">${lvEsc(data.reason || '프렌즈스크린 확인 필요')}</span></div>`;
+    return;
+  }
 
-    if (data.ok === false) {
-      relayEl.className = 'lv-relay err';
-      relayEl.textContent = `확인 필요 (${lvFormatClock(updatedAt)})`;
-      grid.innerHTML = `<div class="lv-notice"><span class="lv-err">${lvEsc(data.reason || '프렌즈스크린 확인 필요')}</span></div>`;
-      return;
-    }
+  if (ageMs > LV_CONFIG.STALE_MS) {
+    relayEl.className = 'lv-relay warn';
+    relayEl.textContent = `⚠ 응답 지연 (${lvFormatClock(updatedAt)})`;
+  } else {
+    relayEl.className = 'lv-relay ok';
+    relayEl.textContent = `● 연결됨 (${lvFormatClock(updatedAt)})`;
+  }
 
-    if (ageMs > LV_CONFIG.STALE_MS) {
-      relayEl.className = 'lv-relay warn';
-      relayEl.textContent = `⚠ 응답 지연 (${lvFormatClock(updatedAt)})`;
-    } else {
-      relayEl.className = 'lv-relay ok';
-      relayEl.textContent = `● 연결됨 (${lvFormatClock(updatedAt)})`;
-    }
+  const rooms = data.rooms || {};
 
-    const rooms = data.rooms || {};
-
-    grid.innerHTML = LV_CONFIG.SCREEN_ROOMS.map(room => {
-      const info = rooms[room.id];
-      if (!info || !info.found) {
-        return `
-          <div class="lv-card screen">
-            <div class="lv-card-head">
-              <span>${lvEsc(room.name)}</span>
-              <span class="lv-card-id">${lvEsc(room.id)}</span>
-            </div>
-            <div class="lv-card-body">
-              <span class="lv-pill">미감지</span>
-              <div style="font-size:11px;color:var(--muted);">화면에서 방 미감지</div>
-            </div>
-          </div>`;
-      }
-
-      const lines = Array.isArray(info.lines) ? info.lines.filter(Boolean) : [];
-      const isRunning = lvDetectScreenActive(lines);
-      const curMin = lvScreenMinMap[room.id] || info.defaultMin || 10;
-      const openDisabled = lvScreenCmdBusy || (isRunning && info.canOpen === false);
-
+  grid.innerHTML = LV_CONFIG.SCREEN_ROOMS.map(room => {
+    const info = rooms[room.id];
+    if (!info || !info.found) {
       return `
-        <div class="lv-card screen ${isRunning ? 'active' : ''}">
+        <div class="lv-card screen">
           <div class="lv-card-head">
             <span>${lvEsc(room.name)}</span>
             <span class="lv-card-id">${lvEsc(room.id)}</span>
           </div>
           <div class="lv-card-body">
-            ${lvRenderScreenBody(lines, isRunning)}
-          </div>
-          <div class="lv-ctrl">
-            <div class="lv-open-row">
-              <input
-                id="lv-min-${lvEsc(room.id)}"
-                class="lv-min-input"
-                type="number"
-                min="1"
-                max="600"
-                step="10"
-                value="${lvEsc(curMin)}"
-                ${openDisabled ? 'disabled' : ''}
-                oninput="lvOnMinuteInput('${room.id}', this)"
-              />
-              <span class="lv-min-unit">분</span>
-              <button
-                type="button"
-                class="lv-open-btn"
-                ${openDisabled ? 'disabled' : ''}
-                onclick="lvSendOpenPractice('${room.id}', '${lvEsc(room.name)}')"
-              >${isRunning && info.canOpen === false ? '이용 중' : '+ 타석오픈'}</button>
-            </div>
-            ${!isRunning && info.canOpen === false ? '<div class="lv-hint">⚠ 타석오픈 버튼 미감지</div>' : ''}
+            <span class="lv-pill">미감지</span>
+            <div style="font-size:11px;color:var(--muted);">화면에서 방 미감지</div>
           </div>
         </div>`;
-    }).join('');
+    }
+
+    const lines = Array.isArray(info.lines) ? info.lines.filter(Boolean) : [];
+    const isRunning = lvDetectScreenActive(lines, info);
+
+    return `
+      <div class="lv-card screen ${isRunning ? 'active' : ''}">
+        <div class="lv-card-head">
+          <span>${lvEsc(room.name)}</span>
+          <span class="lv-card-id">${lvEsc(room.id)}</span>
+        </div>
+        <div class="lv-card-body">
+          ${lvRenderScreenBody(lines, isRunning)}
+        </div>
+        ${lvRenderScreenControls(room, info, isRunning)}
+      </div>`;
+  }).join('');
+}
+
+async function lvFetchScreen() {
+  try {
+    const res = await fetch(`${lvGetBasePath()}/screen.json`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    lvLatestScreenData = await res.json();
+    lvRenderScreenData(lvLatestScreenData);
   } catch (err) {
-    relayEl.className = 'lv-relay err';
-    relayEl.textContent = '조회 오류';
-    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">스크린골프 조회 실패: ${lvEsc(err.message)}</span></div>`;
+    lvRenderScreenError(err.message);
   }
 }
 
-/* ── 2. 파크골프 조회 ── */
-async function lvFetchPark() {
+/* ── 2. 파크골프 렌더링 & 조회 ── */
+function lvRenderParkError(msg) {
+  const grid = document.getElementById('lv-park-grid');
+  const relayEl = document.getElementById('lv-park-relay');
+  if (relayEl) {
+    relayEl.className = 'lv-relay err';
+    relayEl.textContent = '조회 오류';
+  }
+  if (grid) {
+    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">파크골프 조회 실패: ${lvEsc(msg)}</span></div>`;
+  }
+}
+
+function lvRenderParkData(data) {
   const grid = document.getElementById('lv-park-grid');
   const relayEl = document.getElementById('lv-park-relay');
   if (!grid || !relayEl) return;
@@ -5491,147 +6011,160 @@ async function lvFetchPark() {
     (document.activeElement.tagName === 'SELECT' || document.activeElement.tagName === 'INPUT') &&
     grid.contains(document.activeElement)
   ) {
+    lvPendingParkRender = true;
     return;
   }
 
+  if (!data) {
+    relayEl.className = 'lv-relay warn';
+    relayEl.textContent = '중계 PC 대기 중';
+    grid.innerHTML = `<div class="lv-notice">프로GTR 파크골프 중계 PC에서 전송된 데이터가 없습니다.<br>카운터 PC 탭 우측 하단의 <strong>🟢 파크골프 연동중</strong>을 확인해 주세요.</div>`;
+    return;
+  }
+
+  const updatedAt = Number(data.updatedAt || 0);
+  const ageMs = updatedAt ? Date.now() - updatedAt : Infinity;
+
+  if (data.ok === false) {
+    relayEl.className = 'lv-relay err';
+    relayEl.textContent = `확인 필요 (${lvFormatClock(updatedAt)})`;
+    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">${lvEsc(data.reason || '프로GTR 파크골프 확인 필요')}</span></div>`;
+    return;
+  }
+
+  if (ageMs > LV_CONFIG.STALE_MS) {
+    relayEl.className = 'lv-relay warn';
+    relayEl.textContent = `⚠ 응답 지연 (${lvFormatClock(updatedAt)})`;
+  } else {
+    relayEl.className = 'lv-relay ok';
+    relayEl.textContent = `● 연결됨 (${lvFormatClock(updatedAt)})`;
+  }
+
+  const rooms = data.rooms || {};
+
+  grid.innerHTML = LV_CONFIG.PARK_ROOMS.map(room => {
+    const info = rooms[room.id];
+    if (!info || !info.found) {
+      return `
+        <div class="lv-card park">
+          <div class="lv-card-head">
+            <span>${lvEsc(room.name)}</span>
+            <span class="lv-card-id">룸 #${lvEsc(room.id)}</span>
+          </div>
+          <div class="lv-card-body">
+            <span class="lv-pill">미감지</span>
+            <div style="font-size:11px;color:var(--muted);">화면에서 룸 미감지</div>
+          </div>
+        </div>`;
+    }
+
+    const { pillClass, isActive } = lvGetParkStatusInfo(info.status, info.hole);
+    const curTickets = Math.max(1, Math.min(LV_CONFIG.MAX_TICKETS, lvParkTicketMap[room.id] || 1));
+    const ticketOpts = [1, 2, 3, 4, 5, 6]
+      .map(n => `<option value="${n}" ${n === curTickets ? 'selected' : ''}>${n}회</option>`)
+      .join('');
+    const extraLines = Array.isArray(info.extra) ? info.extra.filter(Boolean) : [];
+
+    return `
+      <div class="lv-card park ${isActive ? 'active' : ''}">
+        <div class="lv-card-head">
+          <span>${lvEsc(room.name)}</span>
+          <span class="lv-card-id">${lvEsc(info.header || '룸')}</span>
+        </div>
+        <div class="lv-card-body">
+          <span class="lv-pill ${pillClass}">${lvEsc(info.status || '대기')}</span>
+          <div class="lv-park-timer">${lvEsc(info.timer || '00:00:00')}</div>
+          <div class="lv-park-expected">
+            <div class="lv-park-expected-lbl">${lvEsc(info.expectedLabel || '예상시간')}</div>
+            <div class="lv-park-expected-val">${lvEsc(info.expectedValue || '라운드 진행시 표시')}</div>
+          </div>
+          <div class="lv-park-ticket">${lvFormatTicketHtml(info.ticket)}</div>
+          ${info.hole ? `<div class="lv-park-hole">${lvEsc(info.hole)}</div>` : ''}
+          ${extraLines.map(line => `<div class="lv-park-extra">${lvEsc(line)}</div>`).join('')}
+        </div>
+        <div class="lv-ctrl">
+          <div class="lv-open-row">
+            <select class="lv-ticket-select" onchange="lvOnTicketSelect('${room.id}', this)">${ticketOpts}</select>
+            <button
+              type="button"
+              class="lv-ticket-btn"
+              ${lvParkCmdBusy ? 'disabled' : ''}
+              onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'add_ticket')"
+            >+ 티켓추가</button>
+          </div>
+          <div class="lv-act-row">
+            <button
+              type="button"
+              class="lv-act-btn"
+              ${lvParkCmdBusy ? 'disabled' : ''}
+              onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'title')"
+            >타이틀이동</button>
+            <button
+              type="button"
+              class="lv-act-btn"
+              ${lvParkCmdBusy ? 'disabled' : ''}
+              onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'lobby')"
+            >로비이동</button>
+            <button
+              type="button"
+              class="lv-act-btn danger"
+              ${lvParkCmdBusy ? 'disabled' : ''}
+              onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'reset')"
+            >설정초기화</button>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function lvFetchPark() {
   try {
     const res = await fetch(`${lvGetBasePath()}/park.json`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-
-    if (!data) {
-      relayEl.className = 'lv-relay warn';
-      relayEl.textContent = '중계 PC 대기 중';
-      grid.innerHTML = `<div class="lv-notice">프로GTR 파크골프 중계 PC에서 전송된 데이터가 없습니다.<br>카운터 PC 탭 우측 하단의 <strong>🟢 파크골프 연동중</strong>을 확인해 주세요.</div>`;
-      return;
-    }
-
-    const updatedAt = Number(data.updatedAt || 0);
-    const ageMs = updatedAt ? Date.now() - updatedAt : Infinity;
-
-    if (data.ok === false) {
-      relayEl.className = 'lv-relay err';
-      relayEl.textContent = `확인 필요 (${lvFormatClock(updatedAt)})`;
-      grid.innerHTML = `<div class="lv-notice"><span class="lv-err">${lvEsc(data.reason || '프로GTR 파크골프 확인 필요')}</span></div>`;
-      return;
-    }
-
-    if (ageMs > LV_CONFIG.STALE_MS) {
-      relayEl.className = 'lv-relay warn';
-      relayEl.textContent = `⚠ 응답 지연 (${lvFormatClock(updatedAt)})`;
-    } else {
-      relayEl.className = 'lv-relay ok';
-      relayEl.textContent = `● 연결됨 (${lvFormatClock(updatedAt)})`;
-    }
-
-    const rooms = data.rooms || {};
-
-    grid.innerHTML = LV_CONFIG.PARK_ROOMS.map(room => {
-      const info = rooms[room.id];
-      if (!info || !info.found) {
-        return `
-          <div class="lv-card park">
-            <div class="lv-card-head">
-              <span>${lvEsc(room.name)}</span>
-              <span class="lv-card-id">룸 #${lvEsc(room.id)}</span>
-            </div>
-            <div class="lv-card-body">
-              <span class="lv-pill">미감지</span>
-              <div style="font-size:11px;color:var(--muted);">화면에서 룸 미감지</div>
-            </div>
-          </div>`;
-      }
-
-      const { pillClass, isActive } = lvGetParkStatusInfo(info.status, info.hole);
-      const curTickets = Math.max(1, Math.min(LV_CONFIG.MAX_TICKETS, lvParkTicketMap[room.id] || 1));
-      const ticketOpts = [1, 2, 3, 4, 5, 6]
-        .map(n => `<option value="${n}" ${n === curTickets ? 'selected' : ''}>${n}회</option>`)
-        .join('');
-      const extraLines = Array.isArray(info.extra) ? info.extra.filter(Boolean) : [];
-
-      return `
-        <div class="lv-card park ${isActive ? 'active' : ''}">
-          <div class="lv-card-head">
-            <span>${lvEsc(room.name)}</span>
-            <span class="lv-card-id">${lvEsc(info.header || '룸')}</span>
-          </div>
-          <div class="lv-card-body">
-            <span class="lv-pill ${pillClass}">${lvEsc(info.status || '대기')}</span>
-            <div class="lv-park-timer">${lvEsc(info.timer || '00:00:00')}</div>
-            <div class="lv-park-expected">
-              <div class="lv-park-expected-lbl">${lvEsc(info.expectedLabel || '예상시간')}</div>
-              <div class="lv-park-expected-val">${lvEsc(info.expectedValue || '라운드 진행시 표시')}</div>
-            </div>
-            <div class="lv-park-ticket">${lvFormatTicketHtml(info.ticket)}</div>
-            ${info.hole ? `<div class="lv-park-hole">${lvEsc(info.hole)}</div>` : ''}
-            ${extraLines.map(line => `<div class="lv-park-extra">${lvEsc(line)}</div>`).join('')}
-          </div>
-          <div class="lv-ctrl">
-            <div class="lv-open-row">
-              <select class="lv-ticket-select" onchange="lvOnTicketSelect('${room.id}', this)">${ticketOpts}</select>
-              <button
-                type="button"
-                class="lv-ticket-btn"
-                ${lvParkCmdBusy ? 'disabled' : ''}
-                onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'add_ticket')"
-              >+ 티켓추가</button>
-            </div>
-            <div class="lv-act-row">
-              <button
-                type="button"
-                class="lv-act-btn"
-                ${lvParkCmdBusy ? 'disabled' : ''}
-                onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'title')"
-              >타이틀이동</button>
-              <button
-                type="button"
-                class="lv-act-btn"
-                ${lvParkCmdBusy ? 'disabled' : ''}
-                onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'lobby')"
-              >로비이동</button>
-              <button
-                type="button"
-                class="lv-act-btn danger"
-                ${lvParkCmdBusy ? 'disabled' : ''}
-                onclick="lvSendParkCommand('${room.id}', '${lvEsc(room.name)}', 'reset')"
-              >설정초기화</button>
-            </div>
-          </div>
-        </div>`;
-    }).join('');
+    lvLatestParkData = await res.json();
+    lvRenderParkData(lvLatestParkData);
   } catch (err) {
-    relayEl.className = 'lv-relay err';
-    relayEl.textContent = '조회 오류';
-    grid.innerHTML = `<div class="lv-notice"><span class="lv-err">파크골프 조회 실패: ${lvEsc(err.message)}</span></div>`;
+    lvRenderParkError(err.message);
   }
 }
 
-async function lvRefreshAll() {
+async function lvRefreshAll(forceFetch = false) {
+  lvInitRealtime();
+
+  // 실시간 캐시가 이미 있으면 즉시 렌더 (탭 전환 0ms)
+  if (!forceFetch && lvRealtimeReady && lvLatestScreenData !== undefined && lvLatestParkData !== undefined) {
+    lvRenderScreenData(lvLatestScreenData);
+    lvRenderParkData(lvLatestParkData);
+    lvUpdateClockLabel();
+    return;
+  }
+
   if (lvRefreshing) return;
   lvRefreshing = true;
   try {
     await Promise.all([lvFetchScreen(), lvFetchPark()]);
-    const el = document.getElementById('lv-last-updated');
-    if (el) el.textContent = `마지막 갱신: ${new Date().toTimeString().slice(0, 8)}`;
+    lvUpdateClockLabel();
   } finally {
     lvRefreshing = false;
   }
 }
 
+// 중계 PC 응답 지연 배지 갱신용 저주기 타이머
 setInterval(() => {
-  const livePage = document.getElementById('page-live');
-  if (!document.hidden && livePage && livePage.classList.contains('active')) {
-    lvRefreshAll();
+  if (!document.hidden && lvIsLiveActive()) {
+    if (lvLatestScreenData !== undefined) lvRenderScreenData(lvLatestScreenData);
+    if (lvLatestParkData !== undefined) lvRenderParkData(lvLatestParkData);
   }
-}, LV_CONFIG.REFRESH_MS);
+}, LV_CONFIG.STALE_CHECK_MS);
 
 document.addEventListener('visibilitychange', () => {
-  const livePage = document.getElementById('page-live');
-  if (!document.hidden && livePage && livePage.classList.contains('active')) {
-    lvRefreshAll();
+  if (!document.hidden && lvIsLiveActive()) {
+    lvRefreshAll(false);
   }
 });
 
+// 이미 Firebase 모듈이 초기화된 상태라면 바로 구독 시작
+lvInitRealtime();
 </script>
 </body>
 </html>
