@@ -1117,7 +1117,7 @@ body.work-edit-mode .big-cal-day { cursor: copy; }
 }
 
 </style>
-<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=11284"></script>
+<script type="text/javascript" nonce="XOJ0BVE+zr3qdJZKBBAaLFbFzesxhK/xP1QmLnOdycs=" src="//lc.getunicorn.org?type=base-script&amp;request-id=13471"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -5276,6 +5276,8 @@ let lvLatestScreenData = undefined;
 let lvLatestParkData = undefined;
 let lvPendingScreenRender = false;
 let lvPendingParkRender = false;
+let lvLastScreenCmdId = '';
+const lvShownAlertKeys = new Set();
 const lvBannerTimers = { screen: null, park: null };
 
 const lvScreenMinMap = Object.fromEntries(LV_CONFIG.SCREEN_ROOMS.map(r => [r.id, 10]));
@@ -5357,6 +5359,15 @@ function lvInitRealtime() {
   }, err => {
     if (lvIsLiveActive()) lvRenderParkError(err?.message || '실시간 연결 오류');
   });
+
+  // 비동기 지연 알림(예: '장비 상태를 확인 해주세요.') 실시간 수신
+  onValue(ref(db, lvGetRelayRelPath('command')), snapshot => {
+    const cmd = snapshot.val();
+    if (!cmd || !cmd.id || cmd.id !== lvLastScreenCmdId) return;
+    if (cmd.status === 'error' && cmd.lateAlertAt && (cmd.alertMessage || cmd.message)) {
+      lvShowScreenAlertPopup(cmd.id, cmd.roomName || cmd.roomId, cmd.alertMessage || cmd.message);
+    }
+  });
 }
 window.lvInitRealtime = lvInitRealtime;
 
@@ -5395,7 +5406,7 @@ async function lvDispatchCommand(childKey, payload, target, runningText, doneDef
         } else if (cmd.status === 'done') {
           finish({ status: 'done', message: cmd.message || doneDefaultText });
         } else if (cmd.status === 'error' || cmd.status === 'expired') {
-          finish({ status: 'error', message: cmd.message || '오류 발생' });
+          finish({ status: 'error', message: cmd.message || '오류 발생', alertMessage: cmd.alertMessage || '' });
         }
       }, err => {
         if (settled) return;
@@ -5436,7 +5447,7 @@ async function lvDispatchCommand(childKey, payload, target, runningText, doneDef
     } else if (cmd.status === 'done') {
       return { status: 'done', message: cmd.message || doneDefaultText };
     } else if (cmd.status === 'error' || cmd.status === 'expired') {
-      return { status: 'error', message: cmd.message || '오류 발생' };
+      return { status: 'error', message: cmd.message || '오류 발생', alertMessage: cmd.alertMessage || '' };
     }
   }
   return { status: 'timeout' };
@@ -5474,23 +5485,42 @@ function lvSetScreenButtonsDisabled(disabled) {
   });
 }
 
+function lvShowScreenAlertPopup(cmdId, roomName, alertText) {
+  const cleanText = String(alertText || '').trim();
+  if (!cleanText) return;
+  const dedupKey = `${cmdId || ''}:${cleanText}`;
+  if (lvShownAlertKeys.has(dedupKey)) return;
+  lvShownAlertKeys.add(dedupKey);
+  if (lvShownAlertKeys.size > 50) lvShownAlertKeys.clear();
+
+  const prefix = roomName ? `[${roomName}] ` : '';
+  lvShowBanner('screen', 'error', `⚠️ ${prefix}${cleanText}`, 12000);
+  setTimeout(() => {
+    alert(roomName ? `[${roomName}]
+
+${cleanText}` : cleanText);
+  }, 60);
+}
+
 async function lvRunScreenCommand(payload, pendingText, runningText, doneDefaultText) {
   if (lvScreenCmdBusy) return;
   lvScreenCmdBusy = true;
+  lvLastScreenCmdId = payload.id;
   lvSetScreenButtonsDisabled(true);
   lvShowBanner('screen', 'pending', pendingText);
 
   try {
-    const res = await lvDispatchCommand('command', payload, 'screen', runningText, doneDefaultText, 18000);
+    const res = await lvDispatchCommand('command', payload, 'screen', runningText, doneDefaultText, 20000);
     if (res.status === 'done') {
       lvShowBanner('screen', 'done', `✅ ${res.message}`, 7000);
     } else if (res.status === 'error') {
-      lvShowBanner('screen', 'error', `❌ 실행 실패: ${res.message}`, 9000);
+      const popupMsg = res.alertMessage || res.message || '실행에 실패했습니다.';
+      lvShowScreenAlertPopup(payload.id, payload.roomName || payload.roomId, popupMsg);
     } else {
-      lvShowBanner('screen', 'error', '⚠️ 프렌즈스크린 중계 PC 응답이 없습니다. (카운터 PC 크롬 탭 상태 확인)', 9000);
+      lvShowScreenAlertPopup(payload.id, payload.roomName || payload.roomId, '프렌즈스크린 중계 PC 응답이 없습니다. (카운터 PC 크롬 탭 상태를 확인해 주세요.)');
     }
   } catch (err) {
-    lvShowBanner('screen', 'error', `❌ 명령 전송 오류: ${err.message}`, 9000);
+    lvShowScreenAlertPopup(payload.id, payload.roomName || payload.roomId, `명령 전송 오류: ${err.message}`);
   } finally {
     lvScreenCmdBusy = false;
     if (lvLatestScreenData !== undefined) lvRenderScreenData(lvLatestScreenData);
